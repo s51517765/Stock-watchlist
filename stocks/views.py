@@ -181,7 +181,6 @@ def stock_edit(request, code):
         stock.dividend_payout_ratio = int(payout_ratio) if payout_ratio else None
 
         # 配当見込み
-
         stock.position_nisa = _parse_int(request.POST.get("position_nisa")) or None
         stock.position_matsui = _parse_int(request.POST.get("position_matsui")) or None
         stock.position_sbi = _parse_int(request.POST.get("position_sbi")) or None

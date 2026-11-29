@@ -32,6 +32,7 @@ $ python -m venv venv
 $ pip install --upgrade pip
 $ pip install django
 $ pip install requests
+$ pip install python-dotenv
 
 $ python --version
 

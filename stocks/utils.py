@@ -218,23 +218,42 @@ def get_score_css_class(score: int | None, setting: ScoreSetting | None = None) 
     return "score-below"
 
 
+def _normalize_bg_css(bg_color: str | None) -> str:
+    if not bg_color:
+        return "background-color: transparent !important;"
+    normalized = bg_color.strip().lower()
+    if normalized in ("#ffffff", "#fff", "white"):
+        return "background-color: transparent !important;"
+    return f"background-color: {bg_color.strip()} !important;"
+
+
 def get_sigma_inline_style(sigma, setting: ScoreSetting) -> str:
     if sigma is None:
-        return f"background-color: {setting.sigma_other_bg} !important; color: {setting.sigma_other_fg} !important;"
+        bg_css = _normalize_bg_css(setting.sigma_other_bg)
+        return f"{bg_css} color: {setting.sigma_other_fg} !important;"
 
     val = float(sigma)
     if val >= setting.sigma_pos_2_threshold:
-        bg, fg, bold = setting.sigma_pos_2_bg, setting.sigma_pos_2_fg, ""
+        bg, fg, bold = (
+            setting.sigma_pos_2_bg,
+            setting.sigma_pos_2_fg,
+            "font-weight: bold;",
+        )
     elif val >= setting.sigma_pos_15_threshold:
         bg, fg, bold = setting.sigma_pos_15_bg, setting.sigma_pos_15_fg, ""
     elif val <= setting.sigma_neg_2_threshold:
-        bg, fg, bold = setting.sigma_neg_2_bg, setting.sigma_neg_2_fg, ""
+        bg, fg, bold = (
+            setting.sigma_neg_2_bg,
+            setting.sigma_neg_2_fg,
+            "font-weight: bold;",
+        )
     elif val <= setting.sigma_neg_15_threshold:
         bg, fg, bold = setting.sigma_neg_15_bg, setting.sigma_neg_15_fg, ""
     else:
         bg, fg, bold = setting.sigma_other_bg, setting.sigma_other_fg, ""
 
-    return f"background-color: {bg} !important; color: {fg} !important; {bold}"
+    bg_css = _normalize_bg_css(bg)
+    return f"{bg_css} color: {fg} !important; {bold}"
 
 
 # 見込み配当（円）を算出する（特定口座は20％税引き後）
