@@ -11,10 +11,14 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
 from pathlib import Path
+from dotenv import load_dotenv
+import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# .env を読み込む（OS 環境変数が優先される）
+load_dotenv(BASE_DIR / ".env")
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
@@ -25,8 +29,17 @@ SECRET_KEY = "django-insecure-c5vppad!(=&5bq^6@@6r7ekz1)9&whmci)*lfvc!q21^%++erd
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ["127.0.0.1", "localhost", "*"]
+# os.getenv で環境変数から取得する
+SERVER_IP = os.getenv("SERVER_IP", "")
+DOMAIN = os.getenv("DOMAIN", "")
+RASPI = "raspberrypi3.local"
+ALLOWED_HOSTS = [SERVER_IP, "127.0.0.1", "localhost", DOMAIN, RASPI]
+CSRF_TRUSTED_ORIGINS = []
+if DOMAIN:
+    CSRF_TRUSTED_ORIGINS.append(f"https://{DOMAIN}")
 
+DEFAULT_CHARSET = "utf-8"
+EMAIL_ALLOW_UNICODE = True
 
 # Application definition
 
@@ -80,7 +93,7 @@ DATABASES = {
         "NAME": BASE_DIR / "db.sqlite3",
         "OPTIONS": {
             "timeout": 20,
-            "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
+            # "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;",
         },
     }
 }
