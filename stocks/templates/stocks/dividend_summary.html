@@ -1,0 +1,208 @@
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>月別配当・口座別含み益サマリー</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: sans-serif; margin: 16px; background: #f5f6f8; color: #222; }
+        .container { max-width: 1280px; margin: 0 auto; }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+        .card { background: #fff; border: 1px solid #dee2e6; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+        .card h2 { font-size: 16px; margin: 0 0 12px 0; }
+        .chart-wrap { position: relative; height: 280px; width: 100%; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 960px; }
+        th, td { border: 1px solid #dee2e6; padding: 8px 10px; }
+        th { background: #f8f9fa; text-align: center; white-space: nowrap; }
+        td.num { text-align: right; white-space: nowrap; }
+        td.center { text-align: center; white-space: nowrap; }
+        tr.total-row td { background: #f1f3f5; font-weight: bold; }
+        th.total-col, td.total-col { background: #eef4ff; font-weight: bold; }
+        .pnl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+        .pnl-item { border: 1px solid #e9ecef; border-radius: 6px; padding: 12px; background: #fafafa; }
+        .pnl-item-label { font-size: 12px; color: #666; margin-bottom: 4px; }
+        .pnl-item-val { font-size: 16px; }
+        .pnl-plus { color: #0d6efd; font-weight: bold; }
+        .pnl-minus { color: #dc3545; font-weight: bold; }
+        .pnl-zero { color: #333333; font-weight: bold; }
+        .btn { display: inline-block; padding: 7px 14px; border-radius: 5px; text-decoration: none;  color: #0000ff; font-size: 13px;}
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="top-bar">
+        <h1 style="font-size: 20px; margin: 0;">月別配当・口座別含み益サマリー</h1>
+        <a class="back-link" href="{% url 'stock_list' %}">← 銘柄一覧へ戻る</a>
+    </div>
+
+    {# 口座ごとの含み益合計 #}
+    <div class="card">
+        <h2>口座別 含み益合計</h2>
+        <div class="pnl-grid">
+            {% for acc in account_pnl_summary %}
+            <div class="pnl-item">
+                <div class="pnl-item-label">{{ acc.label }}</div>
+                <div class="pnl-item-val">
+                    {% if acc.pnl is not None %}
+                        <span class="{% if acc.status == 'plus' %}pnl-plus{% elif acc.status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
+                            {% if acc.pnl > 0 %}+{% endif %}{{ acc.pnl|floatformat:0|intcomma }}円
+                        </span>
+                    {% else %}
+                        <span style="color: #888;">-</span>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+
+            <div class="pnl-item" style="background: #f8f9fa; border-color: #ced4da;">
+                <div class="pnl-item-label">全口座 合計含み益</div>
+                <div class="pnl-item-val">
+                    {% if grand_total_pnl is not None %}
+                        <span class="{% if total_pnl_status == 'plus' %}pnl-plus{% elif total_pnl_status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
+                            {% if grand_total_pnl > 0 %}+{% endif %}{{ grand_total_pnl|floatformat:0|intcomma }}円
+                        </span>
+                    {% else %}
+                        <span style="color: #888;">-</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {# 月ごとの配当棒グラフ #}
+    <div class="card">
+        <h2>月別 見込み配当グラフ（複数配当月は均等配分）</h2>
+        <div class="chart-wrap">
+            <canvas id="monthlyDividendChart"></canvas>
+        </div>
+    </div>
+
+    {# 月ごとの配当金額表（右端に合計・0円の銘柄行は省略） #}
+    <div class="card">
+        <h2>月別 配当金額表</h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>コード</th>
+                        <th>銘柄名</th>
+                        <th>権利月</th>
+                        <th>NISA</th>
+                        <th>特定</th>
+                        <th>一株配当</th>
+                        {% for label in month_labels %}
+                            <th>{{ label }}</th>
+                        {% endfor %}
+                        <th class="total-col">合計</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in stock_rows %}
+                        <tr>
+                            <td class="center">{{ row.code }}</td>
+                            <td>{{ row.name }}</td>
+                            <td class="center">{{ row.kenri_tsuki }}</td>
+                            <td class="num">
+                                {% if row.nisa_shares > 0 %}
+                                    {{ row.nisa_shares|intcomma }}株
+                                {% endif %}
+                            </td>
+                            <td class="num">
+                                {% if row.tokutei_shares > 0 %}
+                                    {{ row.tokutei_shares|intcomma }}株
+                                {% endif %}
+                            </td>
+                            <td class="num">
+                                {% if row.dividend_per_share is not None %}
+                                    {{ row.dividend_per_share|floatformat:2 }}円
+                                {% endif %}
+                            </td>
+                            {% for val in row.month_values %}
+                                <td class="num">
+                                    {% if val > 0 %}
+                                        {{ val|floatformat:0|intcomma }}円
+                                    {% endif %}
+                                </td>
+                            {% endfor %}
+                            <td class="num total-col">{{ row.row_total|floatformat:0|intcomma }}円</td>
+                        </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="19" class="center" style="color: #777;">表示対象の銘柄がありません。</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr class="total-row">
+                        <td colspan="3" class="center">月別合計</td>
+                        <td class="num"></td>
+                        <td class="num"></td>
+                        <td class="num"></td>
+                        {% for m_total in monthly_total_list %}
+                            <td class="num">
+                                {% if m_total > 0 %}
+                                    {{ m_total|floatformat:0|intcomma }}円
+                                {% endif %}
+                            </td>
+                        {% endfor %}
+                        <td class="num total-col">
+                            {% if grand_total_dividend > 0 %}
+                                {{ grand_total_dividend|floatformat:0|intcomma }}円
+                            {% endif %}
+                        </td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    <a class="back-link" href="{% url 'stock_list' %}">← 銘柄一覧へ戻る</a>
+
+<script>
+    const labels = {{ chart_labels_json|safe }};
+    const values = {{ chart_values_json|safe }};
+
+    const ctx = document.getElementById("monthlyDividendChart").getContext("2d");
+    new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: labels,
+            datasets: [{
+                label: "見込み配当（円）",
+                data: values,
+                backgroundColor: "rgba(13, 110, 253, 0.7)",
+                borderColor: "rgba(13, 110, 253, 1)",
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: function(value) {
+                            return Number(value).toLocaleString() + "円";
+                        }
+                    }
+                }
+            },
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            const v = context.parsed.y || 0;
+                            return " " + Number(v).toLocaleString() + "円";
+                        }
+                    }
+                }
+            }
+        }
+    });
+</script>
+</body>
+</html>

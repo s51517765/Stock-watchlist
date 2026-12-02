@@ -27,4 +27,5 @@ urlpatterns = [
     path("update/<str:code>/", views.stock_update, name="stock_update"),
     path("delete/<str:code>/", views.stock_delete, name="stock_delete"),
     path("settings/", views.score_settings, name="score_settings"),
+    path("dividend-summary/", views.dividend_summary, name="dividend-summary"),
 ]

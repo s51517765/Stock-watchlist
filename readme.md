@@ -7,7 +7,7 @@
 ## 画面イメージ (ScreenShot)
 ![alt text](image1.png)
 ## 動作要件 (Requirements)
-Linux系OS / Python3（3.13.18）/ SQLite / Django
+Linux系OS / Python3（3.13.xx）/ SQLite 3.34.1 ~ 3.40.1/ Django 5 ~ 6
 
 ## ライセンス (License)
 This software is released under the MIT License, see LICENSE.
@@ -35,7 +35,6 @@ $ pip install requests<br>
 $ pip install python-dotenv<br>
 
 $ python --version<br>
->>Python 3.12.12
 
 ### pip list
 Package            Version<br>
@@ -75,9 +74,9 @@ $ INSERT INTO stocks_stock VALUES ('2021-08-14', '交通費', 'バス代', 0, 28
 
 
 ### マイグレーション
-- ユーザー登録
+- ユーザー登録<br>
 $ python manage.py createsuperuser<br>
-- マイグレーション
+- マイグレーション<br>
 $ python manage.py makemigrations<br>
 $ python manage.py migrate
 

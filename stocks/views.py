@@ -235,11 +235,48 @@ def stock_edit(request, code):
         calculate_indicators(stock)
         return redirect("stock_list")
 
+    account_defs = [
+        ("nisa", "NISA", stock.position_nisa, stock.avg_price_nisa),
+        ("matsui", "松井", stock.position_matsui, stock.avg_price_matsui),
+        ("sbi", "SBI", stock.position_sbi, stock.avg_price_sbi),
+        ("monex", "マネックス", stock.position_monex, stock.avg_price_monex),
+        ("other", "その他", stock.position_other, stock.avg_price_other),
+    ]
+
+    account_pnls = []
+    total_pnl = Decimal("0")
+    has_any_pnl = False
+
+    for key, label, shares, avg_price in account_defs:
+        info = _calc_account_pnl(shares, avg_price, stock.current_price)
+        info["key"] = key
+        info["label"] = label
+        account_pnls.append(info)
+        if info["pnl"] is not None:
+            total_pnl += info["pnl"]
+            has_any_pnl = True
+
+    total_status = None
+    if has_any_pnl:
+        if total_pnl > 0:
+            total_status = "plus"
+        elif total_pnl < 0:
+            total_status = "minus"
+        else:
+            total_status = "zero"
+
     context = {
         "stock": stock,
         "months": list(range(1, 13)),
         "selected_months": selected_months,
         "selected_positions": selected_positions,
+        "stock": stock,
+        "months": list(range(1, 13)),
+        "selected_months": selected_months,
+        "selected_positions": selected_positions,
+        "account_pnls": account_pnls,
+        "total_pnl": total_pnl if has_any_pnl else None,
+        "total_status": total_status,
     }
     return render(request, "stocks/stock_form.html", context)
 
@@ -318,3 +355,193 @@ def _get_total_shares_from_post(post_data) -> int:
     tokutei = sum(_parse_int(post_data.get(name)) for name in fields)
     nisa = _parse_int(post_data.get("position_nisa"))
     return nisa, tokutei
+
+
+def _calc_account_pnl(
+    shares: int | None,
+    avg_price: Decimal | None,
+    current_price: Decimal | float | int | None,
+):
+    if not shares or shares <= 0 or avg_price is None or current_price is None:
+        return {
+            "shares": shares,
+            "avg_price": avg_price,
+            "pnl": None,
+            "pnl_rate": None,
+            "status": None,
+        }
+
+    cur_dec = Decimal(str(current_price))
+    shares_dec = Decimal(str(shares))
+    cost = avg_price * shares_dec
+    pnl = (cur_dec - avg_price) * shares_dec
+    pnl_rate = (pnl / cost * Decimal("100")) if cost > 0 else None
+
+    if pnl > 0:
+        status = "plus"
+    elif pnl < 0:
+        status = "minus"
+    else:
+        status = "zero"
+
+    return {
+        "shares": shares,
+        "avg_price": avg_price,
+        "pnl": pnl,
+        "pnl_rate": pnl_rate,
+        "status": status,
+    }
+
+
+import json
+from django.http import HttpRequest, HttpResponse
+
+
+def _parse_kenri_months(kenri_tsuki: str | None) -> list[int]:
+    if not kenri_tsuki:
+        return []
+    months: list[int] = []
+    for part in str(kenri_tsuki).split("/"):
+        part = part.strip()
+        if part.isdigit():
+            m = int(part)
+            if 1 <= m <= 12 and m not in months:
+                months.append(m)
+    return sorted(months)
+
+
+def _get_stock_annual_dividend(stock: Stock) -> Decimal:
+    if stock.expected_dividend is not None:
+        return Decimal(str(stock.expected_dividend))
+    total_shares = (
+        (stock.position_nisa or 0)
+        + (stock.position_matsui or 0)
+        + (stock.position_sbi or 0)
+        + (stock.position_monex or 0)
+        + (stock.position_other or 0)
+    )
+    if total_shares > 0 and stock.dividend_amount is not None:
+        return Decimal(str(total_shares)) * Decimal(str(stock.dividend_amount))
+    return Decimal("0")
+
+
+@login_required
+def dividend_summary(request: HttpRequest) -> HttpResponse:
+    """月別配当・口座別含み益サマリー画面"""
+    stocks = list(Stock.objects.all().order_by("code"))
+
+    # 1〜12月の配当合計（円）
+    monthly_totals = {m: Decimal("0") for m in range(1, 13)}
+    stock_rows = []
+    grand_total_dividend = Decimal("0")
+
+    # 口座別含み益の集計用
+    account_defs = [
+        ("nisa", "NISA", "position_nisa", "avg_price_nisa"),
+        ("matsui", "松井", "position_matsui", "avg_price_matsui"),
+        ("sbi", "SBI", "position_sbi", "avg_price_sbi"),
+        ("monex", "マネックス", "position_monex", "avg_price_monex"),
+        ("other", "その他", "position_other", "avg_price_other"),
+    ]
+    account_pnl_totals = {key: Decimal("0") for key, _, _, _ in account_defs}
+    account_pnl_has_data = {key: False for key, _, _, _ in account_defs}
+
+    for stock in stocks:
+        months_list = _parse_kenri_months(stock.kenri_tsuki)
+        annual_div = _get_stock_annual_dividend(stock)
+
+        per_month_map = {m: Decimal("0") for m in range(1, 13)}
+        stock_total = Decimal("0")
+
+        if annual_div > 0 and months_list:
+            share_per_month = annual_div / Decimal(str(len(months_list)))
+            for m in months_list:
+                per_month_map[m] += share_per_month
+                monthly_totals[m] += share_per_month
+                stock_total += share_per_month
+            grand_total_dividend += stock_total
+
+        tokutei_shares = (
+            (stock.position_matsui or 0)
+            + (stock.position_sbi or 0)
+            + (stock.position_monex or 0)
+            + (stock.position_other or 0)
+        )
+
+        if stock_total > 0:
+            stock_rows.append(
+                {
+                    "code": stock.code,
+                    "name": stock.name,
+                    "kenri_tsuki": stock.kenri_tsuki or "-",
+                    "nisa_shares": stock.position_nisa or 0,
+                    "tokutei_shares": tokutei_shares,
+                    "dividend_per_share": stock.dividend_amount,
+                    "month_values": [per_month_map[m] for m in range(1, 13)],
+                    "row_total": stock_total,
+                }
+            )
+
+        # 口座ごとの含み益を加算
+        for key, _, pos_attr, price_attr in account_defs:
+            shares = getattr(stock, pos_attr)
+            avg_price = getattr(stock, price_attr)
+            info = _calc_account_pnl(shares, avg_price, stock.current_price)
+            if info["pnl"] is not None:
+                account_pnl_totals[key] += info["pnl"]
+                account_pnl_has_data[key] = True
+
+    month_labels = [f"{m}月" for m in range(1, 13)]
+    monthly_total_list = [monthly_totals[m] for m in range(1, 13)]
+    chart_values = [float(round(val, 2)) for val in monthly_total_list]
+
+    account_pnl_summary = []
+    grand_total_pnl = Decimal("0")
+    any_pnl_exists = False
+
+    for key, label, _, _ in account_defs:
+        has_val = account_pnl_has_data[key]
+        val = account_pnl_totals[key] if has_val else None
+        if val is not None:
+            grand_total_pnl += val
+            any_pnl_exists = True
+
+        if val is None:
+            status = None
+        elif val > 0:
+            status = "plus"
+        elif val < 0:
+            status = "minus"
+        else:
+            status = "zero"
+
+        account_pnl_summary.append(
+            {
+                "key": key,
+                "label": label,
+                "pnl": val,
+                "status": status,
+            }
+        )
+
+    if not any_pnl_exists:
+        total_pnl_status = None
+    elif grand_total_pnl > 0:
+        total_pnl_status = "plus"
+    elif grand_total_pnl < 0:
+        total_pnl_status = "minus"
+    else:
+        total_pnl_status = "zero"
+
+    context = {
+        "month_labels": month_labels,
+        "stock_rows": stock_rows,
+        "monthly_total_list": monthly_total_list,
+        "grand_total_dividend": grand_total_dividend,
+        "chart_labels_json": json.dumps(month_labels, ensure_ascii=False),
+        "chart_values_json": json.dumps(chart_values),
+        "account_pnl_summary": account_pnl_summary,
+        "grand_total_pnl": grand_total_pnl if any_pnl_exists else None,
+        "total_pnl_status": total_pnl_status,
+    }
+    return render(request, "stocks/dividend_summary.html", context)

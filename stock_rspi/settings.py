@@ -135,6 +135,7 @@ SESSION_SAVE_EVERY_REQUEST = True
 
 # ログイン必須設定
 LOGIN_URL = "/accounts/login/"
+LOGOUT_REDIRECT_URL = f"https://{DOMAIN}"
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/

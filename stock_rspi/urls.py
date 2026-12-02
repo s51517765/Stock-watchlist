@@ -16,9 +16,9 @@ Including another URLconf
 """
 
 from django.contrib import admin
-from django.urls import path
 from django.urls import path, include
 from django.contrib.auth import views as auth_views
+from stocks import views as stock_views
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -30,4 +30,5 @@ urlpatterns = [
     ),
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("", include("stocks.urls")),
+    path("dividend-summary/", stock_views.dividend_summary, name="dividend_summary"),
 ]
