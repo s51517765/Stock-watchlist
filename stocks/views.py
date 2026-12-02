@@ -13,6 +13,8 @@ from .utils import (
     calculate_expected_dividend,
 )
 from .forms import ScoreSettingForm
+from django.db.models import Q
+from decimal import Decimal, InvalidOperation
 
 
 @login_required
@@ -20,6 +22,7 @@ def stock_list(request):
     """銘柄一覧画面"""
     sort_key = request.GET.get("sort", "code")
     order = request.GET.get("order", "asc")  # デフォルトは昇順
+    has_pos = request.GET.get("has_pos") == "1"
 
     if sort_key == "code":
         field = "code"
@@ -33,8 +36,18 @@ def stock_list(request):
 
     order_field = f"-{field}" if order == "desc" else field
 
-    # ソート済みのクエリセットをリスト化し、そのまま score_class を付与する
-    stocks = list(Stock.objects.all().order_by(order_field, "code"))
+    queryset = Stock.objects.all()
+    if has_pos:
+        queryset = queryset.filter(
+            Q(position__isnull=False) & ~Q(position="") & ~Q(position="-")
+            | Q(position_nisa__gt=0)
+            | Q(position_matsui__gt=0)
+            | Q(position_sbi__gt=0)
+            | Q(position_monex__gt=0)
+            | Q(position_other__gt=0)
+        ).distinct()
+
+    stocks = list(queryset.order_by(order_field, "code"))
 
     setting = ScoreSetting.get_solo()
     for stock in stocks:
@@ -51,6 +64,7 @@ def stock_list(request):
         "current_sort": sort_key,
         "current_order": order,
         "next_order": next_order,
+        "has_pos": has_pos,
     }
     return render(request, "stocks/stock_list.html", context)
 
@@ -108,6 +122,13 @@ def stock_create(request, key_id=None):
                 or None,
                 "position_other": _parse_int(request.POST.get("position_other"))
                 or None,
+                "avg_price_nisa": _parse_decimal(request.POST.get("avg_price_nisa")),
+                "avg_price_matsui": _parse_decimal(
+                    request.POST.get("avg_price_matsui")
+                ),
+                "avg_price_sbi": _parse_decimal(request.POST.get("avg_price_sbi")),
+                "avg_price_monex": _parse_decimal(request.POST.get("avg_price_monex")),
+                "avg_price_other": _parse_decimal(request.POST.get("avg_price_other")),
                 "expected_dividend": expected_dividend,
                 "target_price": request.POST.get("target_price") or None,
                 "consecutive_dividend_increases": request.POST.get(
@@ -165,10 +186,8 @@ def stock_edit(request, code):
         )
 
         # ファンダ、配当
-        dividend_amount_raw = request.POST.get("dividend_amount")
-        stock.dividend_amount = (
-            float(dividend_amount_raw) if dividend_amount_raw else None
-        )
+        dividend_amount_raw = _parse_decimal(request.POST.get("dividend_amount"))
+        stock.dividend_amount = dividend_amount_raw if dividend_amount_raw else None
         stock.target_price = request.POST.get("target_price") or None
 
         stock.consecutive_dividend_increases = request.POST.get(
@@ -186,6 +205,12 @@ def stock_edit(request, code):
         stock.position_sbi = _parse_int(request.POST.get("position_sbi")) or None
         stock.position_monex = _parse_int(request.POST.get("position_monex")) or None
         stock.position_other = _parse_int(request.POST.get("position_other")) or None
+
+        stock.avg_price_nisa = _parse_decimal(request.POST.get("avg_price_nisa"))
+        stock.avg_price_matsui = _parse_decimal(request.POST.get("avg_price_matsui"))
+        stock.avg_price_sbi = _parse_decimal(request.POST.get("avg_price_sbi"))
+        stock.avg_price_monex = _parse_decimal(request.POST.get("avg_price_monex"))
+        stock.avg_price_other = _parse_decimal(request.POST.get("avg_price_other"))
 
         tokutei = (
             (stock.position_matsui or 0)
@@ -271,6 +296,15 @@ def _parse_int(value: str | None) -> int:
         return int(value)
     except ValueError:
         return 0
+
+
+def _parse_decimal(value: str | None) -> Decimal | None:
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        return Decimal(str(value).strip())
+    except InvalidOperation:
+        return None
 
 
 def _get_total_shares_from_post(post_data) -> int:

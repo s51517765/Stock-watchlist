@@ -5,12 +5,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>株価監視ツール</title>
-    <style>
+	<style>
         body { font-family: sans-serif; margin: 0; padding: 0; background: #f4f6f9; font-size: 14px; }
         header { background: #343a40; color: #fff; padding: 10px; display: flex; justify-content: space-between; align-items: center; }
         .controls { padding: 10px; background: #fff; border-bottom: 1px solid #ddd; display: flex; flex-direction: column; gap: 8px; }
         .btn-group { display: flex; gap: 5px; flex-wrap: wrap; }
-        .btn { padding: 6px 12px; background: #007bff; color: #fff; border: none; border-radius: 4px; text-decoration: none; cursor: pointer; }
+        .btn { padding: 6px 12px; background: #007bff; color: #fff; border: none; border-radius: 4px; text-decoration: none; cursor: pointer; white-space: nowrap; }
         .btn-secondary { background: #6c757d; }
         
         /* テーブルのスクロールと固定設定 */
@@ -28,13 +28,32 @@
         tr.selected { background-color: #cfe2ff !important; }
         tr.selected td { background-color: #cfe2ff !important; }
         
-        .action-bar { background: #212529; color: #fff; padding: 10px; display: none; position: fixed; bottom: 0; left: 0; right: 0; justify-content: space-around; align-items: center; z-index: 1000; }
+        .action-bar { background: #212529; color: #fff; padding: 10px; display: none; position: fixed; bottom: 0; left: 0; right: 0; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; z-index: 1000; box-sizing: border-box; }
         .action-bar.active { display: flex; }
 
         /* スコア表示 */
         .score-high { background-color: #c8e6c9; font-weight: bold; } /* 1300以上 */
         .score-mid  { background-color: #fff9c4; }                    /* 900以上 */
         .score-low  { background-color: #ffffff; }                    /* 0以上 */
+
+        /* スマホ向け縮小・下部ツールバー調整 */
+        @media (max-width: 768px) {
+            body { font-size: 12px; padding-bottom: 84px; }
+            header { padding: 8px 10px; font-size: 13px; }
+            .controls { padding: 8px; gap: 6px; }
+            .btn { padding: 5px 8px; font-size: 12px; }
+
+            .table-container { max-height: calc(100vh - 230px); }
+            table { font-size: 11px; }
+            th, td { padding: 5px 6px; }
+
+            /* 固定列の幅も縮小に合わせて調整 */
+            th:nth-child(1), td:nth-child(1) { width: 48px; min-width: 48px; }
+            th:nth-child(2), td:nth-child(2) { left: 48px; min-width: 96px; }
+
+            .action-bar { padding: 6px 8px; gap: 6px; }
+            .action-bar .btn { padding: 4px 6px; font-size: 11px; }
+        }
     </style>
 </head>
 <body>
@@ -72,8 +91,20 @@
         class="btn btn-secondary btn-sm {% if current_sort == 'bb' %}active-sort{% endif %}">
             BB順 {% if current_sort == 'bb' %}{% if current_order == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
         </a>
+
+        <!-- ポジション抽出 -->
+        {% if has_pos %}
+            <a href="?sort={{ current_sort }}&order={{ current_order }}" class="btn">
+                ポジション解除
+            </a>
+        {% else %}
+            <a href="?sort={{ current_sort }}&order={{ current_order }}&has_pos=1" class="btn btn-secondary">
+                ポジション
+            </a>
+        {% endif %}
+    </div>
 </div>
-</div>
+
 
 <div class="table-container">
     <table>
@@ -134,7 +165,7 @@
 <div id="actionBar" class="action-bar">
     <span id="selectedCodeText">選択中: なし</span>
     <div>
-        <button id="updateBtn" class="btn" style="background: #28a745; padding-left: 24px; padding-right: 24px;"> 更新 </button>
+        <button id="updateBtn" class="btn" style="background: #28a745;">株価更新</button>
         <a id="yahooLink" href="#" target="_blank" class="btn btn-primary">YahooFinance</a>
         <a id="ManexLink" href="#" target="_blank" class="btn" style="color: #000000; background: #dfdc2b;">銘柄スカウター</a>
         <button id="editBtn" class="btn" style="background: #ce6b31; padding-left: 24px; padding-right: 24px;"> 編集 </button>

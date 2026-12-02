@@ -100,6 +100,43 @@ class Stock(models.Model):
     )
     position_other = models.IntegerField(null=True, blank=True, verbose_name="その他")
 
+    # ポジション（取得平均単価）
+    avg_price_nisa = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="NISA取得単価",
+    )
+    avg_price_matsui = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="松井取得単価",
+    )
+    avg_price_sbi = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="SBI取得単価",
+    )
+    avg_price_monex = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="マネックス取得単価",
+    )
+    avg_price_other = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="その他取得単価",
+    )
+
     expected_dividend = models.IntegerField(
         null=True, blank=True, verbose_name="見込み配当"
     )

@@ -47,6 +47,8 @@
             <input type="text" id="name" name="name" value="{{ stock.name|default:'' }}" placeholder="例: トヨタ自動車">
         </div>
 
+        <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
+
         <div class="form-group">
             <label>ポジション</label>
             <div class="checkbox-group">
@@ -72,30 +74,66 @@
                 </label>
             </div>
             <div class="hold">
+                {% with accounts="nisa:NISA,matsui:松井,sbi:SBI,monex:マネックス,other:その他" %}
                 <div class="form-row">
                     <div class="form-group">
-                        <label for="position_nisa">NISA</label>
+                        <label for="position_nisa">NISA 株数</label>
                         <input type="number" step="1" id="position_nisa" name="position_nisa" value="{{ stock.position_nisa|default:'' }}" placeholder="例: 100">
                     </div>
                     <div class="form-group">
-                        <label for="position_matsui">松井</label>
+                        <label for="avg_price_nisa">NISA 取得単価</label>
+                        <input type="number" step="0.01" id="avg_price_nisa" name="avg_price_nisa" value="{{ stock.avg_price_nisa|default:'' }}" placeholder="例: 1500.0">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="position_matsui">松井 株数</label>
                         <input type="number" step="1" id="position_matsui" name="position_matsui" value="{{ stock.position_matsui|default:'' }}" placeholder="例: 0">
                     </div>
                     <div class="form-group">
-                        <label for="position_sbi">SBI</label>
+                        <label for="avg_price_matsui">松井 取得単価</label>
+                        <input type="number" step="0.01" id="avg_price_matsui" name="avg_price_matsui" value="{{ stock.avg_price_matsui|default:'' }}" placeholder="例: 0">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="position_sbi">SBI 株数</label>
                         <input type="number" step="1" id="position_sbi" name="position_sbi" value="{{ stock.position_sbi|default:'' }}" placeholder="例: 0">
                     </div>
                     <div class="form-group">
-                        <label for="position_monex">マネックス</label>
+                        <label for="avg_price_sbi">SBI 取得単価</label>
+                        <input type="number" step="0.01" id="avg_price_sbi" name="avg_price_sbi" value="{{ stock.avg_price_sbi|default:'' }}" placeholder="例: 0">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="position_monex">マネックス 株数</label>
                         <input type="number" step="1" id="position_monex" name="position_monex" value="{{ stock.position_monex|default:'' }}" placeholder="例: 0">
                     </div>
                     <div class="form-group">
-                        <label for="position_other">その他</label>                    
-                        <input type="number" step="1" id="position_other" name="position_other" value="{{ stock.position_other|default:'' }}" placeholder="例: 0">
+                        <label for="avg_price_monex">マネックス 取得単価</label>
+                        <input type="number" step="0.01" id="avg_price_monex" name="avg_price_monex" value="{{ stock.avg_price_monex|default:'' }}" placeholder="例: 0">
                     </div>
                 </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="position_other">その他 株数</label>
+                        <input type="number" step="1" id="position_other" name="position_other" value="{{ stock.position_other|default:'' }}" placeholder="例: 0">
+                    </div>
+                    <div class="form-group">
+                        <label for="avg_price_other">その他 取得単価</label>
+                        <input type="number" step="0.01" id="avg_price_other" name="avg_price_other" value="{{ stock.avg_price_other|default:'' }}" placeholder="例: 0">
+                    </div>
+                </div>
+                {% endwith %}
             </div>
         </div>
+
+        <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
 
         <div class="form-row">
             <div class="form-group">
@@ -107,8 +145,6 @@
                 <input type="number" step="1" id="target_price" name="target_price" value="{{ stock.target_price|default:'' }}" placeholder="例: 2000">
             </div>
         </div>
-
-        <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
 
         <!-- 定性項目群 -->
         <div class="form-row">
@@ -167,6 +203,8 @@
             <label for="memo">メモ</label>
             <textarea id="memo" name="memo" placeholder="自由なメモを入力">{{ stock.memo|default:'' }}</textarea>
         </div>
+
+        <hr style="border: 0; border-top: 1px solid #eee; margin: 20px 0;">
 
         <button type="submit" class="btn-submit">{% if stock %}更新する{% else %}登録して価格を取得{% endif %}</button>
     </form>
