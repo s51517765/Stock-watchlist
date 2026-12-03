@@ -15,6 +15,7 @@ from .utils import (
 from .forms import ScoreSettingForm
 from django.db.models import Q
 from decimal import Decimal, InvalidOperation
+from django.urls import reverse
 
 
 @login_required
@@ -167,6 +168,7 @@ def stock_create(request, key_id=None):
 def stock_edit(request, code):
     """銘柄編集画面"""
     stock = get_object_or_404(Stock, code=code)
+    return_url = _get_safe_return_url(request)
 
     # 既存の権利月文字列を分解してリスト化（例: "3/9" -> ['3', '9']）
     selected_months = stock.kenri_tsuki.split("/") if stock.kenri_tsuki else []
@@ -230,10 +232,12 @@ def stock_edit(request, code):
         stock.memo = request.POST.get("memo", "")
 
         stock.updated_at = datetime.datetime.now()
-        stock.save()
 
+        stock.updated_at = datetime.datetime.now()
+        stock.save()
+        return redirect(return_url)
+    else:
         calculate_indicators(stock)
-        return redirect("stock_list")
 
     account_defs = [
         ("nisa", "NISA", stock.position_nisa, stock.avg_price_nisa),
@@ -270,13 +274,10 @@ def stock_edit(request, code):
         "months": list(range(1, 13)),
         "selected_months": selected_months,
         "selected_positions": selected_positions,
-        "stock": stock,
-        "months": list(range(1, 13)),
-        "selected_months": selected_months,
-        "selected_positions": selected_positions,
         "account_pnls": account_pnls,
         "total_pnl": total_pnl if has_any_pnl else None,
         "total_status": total_status,
+        "return_url": return_url,
     }
     return render(request, "stocks/stock_form.html", context)
 
@@ -443,53 +444,149 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
         ("monex", "マネックス", "position_monex", "avg_price_monex"),
         ("other", "その他", "position_other", "avg_price_other"),
     ]
+    tokutei_defs = [
+        ("matsui", "position_matsui", "avg_price_matsui"),
+        ("sbi", "position_sbi", "avg_price_sbi"),
+        ("monex", "position_monex", "avg_price_monex"),
+        ("other", "position_other", "avg_price_other"),
+    ]
     account_pnl_totals = {key: Decimal("0") for key, _, _, _ in account_defs}
     account_pnl_has_data = {key: False for key, _, _, _ in account_defs}
 
     for stock in stocks:
         months_list = _parse_kenri_months(stock.kenri_tsuki)
-        annual_div = _get_stock_annual_dividend(stock)
-
-        per_month_map = {m: Decimal("0") for m in range(1, 13)}
-        stock_total = Decimal("0")
-
-        if annual_div > 0 and months_list:
-            share_per_month = annual_div / Decimal(str(len(months_list)))
-            for m in months_list:
-                per_month_map[m] += share_per_month
-                monthly_totals[m] += share_per_month
-                stock_total += share_per_month
-            grand_total_dividend += stock_total
-
-        tokutei_shares = (
-            (stock.position_matsui or 0)
-            + (stock.position_sbi or 0)
-            + (stock.position_monex or 0)
-            + (stock.position_other or 0)
+        annual_div_per_share = (
+            Decimal(str(stock.dividend_amount))
+            if stock.dividend_amount is not None
+            else Decimal("0")
+        )
+        current_price = (
+            Decimal(str(stock.current_price))
+            if stock.current_price is not None
+            else None
         )
 
-        if stock_total > 0:
-            stock_rows.append(
-                {
-                    "code": stock.code,
-                    "name": stock.name,
-                    "kenri_tsuki": stock.kenri_tsuki or "-",
-                    "nisa_shares": stock.position_nisa or 0,
-                    "tokutei_shares": tokutei_shares,
-                    "dividend_per_share": stock.dividend_amount,
-                    "month_values": [per_month_map[m] for m in range(1, 13)],
-                    "row_total": stock_total,
-                }
-            )
+        # 1株あたり年額配当（_get_stock_annual_dividend が株数込みを返す場合は必要に応じて調整してください）
+        per_share_annual = (
+            annual_div_per_share
+            if annual_div_per_share > 0
+            else _get_stock_annual_dividend(stock)
+        )
 
-        # 口座ごとの含み益を加算
+        # 口座ごとの含み益計算と集計
+        pnl_by_key = {}
         for key, _, pos_attr, price_attr in account_defs:
             shares = getattr(stock, pos_attr)
             avg_price = getattr(stock, price_attr)
             info = _calc_account_pnl(shares, avg_price, stock.current_price)
+            pnl_by_key[key] = info["pnl"]
             if info["pnl"] is not None:
                 account_pnl_totals[key] += info["pnl"]
                 account_pnl_has_data[key] = True
+
+        nisa_shares = stock.position_nisa or 0
+        avg_nisa = (
+            Decimal(str(stock.avg_price_nisa))
+            if stock.avg_price_nisa is not None
+            else None
+        )
+
+        # 特定口座（松井・SBI・マネックス・その他）の合算と加重平均単価
+        tokutei_shares = 0
+        tokutei_cost = Decimal("0")
+        tokutei_pnl = Decimal("0")
+        tokutei_has_pnl = False
+
+        for key, pos_attr, price_attr in tokutei_defs:
+            qty = getattr(stock, pos_attr) or 0
+            price = getattr(stock, price_attr)
+            if qty > 0:
+                tokutei_shares += qty
+                if price is not None:
+                    tokutei_cost += Decimal(str(qty)) * Decimal(str(price))
+            if pnl_by_key.get(key) is not None:
+                tokutei_pnl += pnl_by_key[key]
+                tokutei_has_pnl = True
+
+        avg_tokutei = (
+            (tokutei_cost / Decimal(str(tokutei_shares)))
+            if tokutei_shares > 0 and tokutei_cost > 0
+            else None
+        )
+
+        # 月別配当グラフ・月別合計用の集計（既存ロジック維持）
+        stock_total_for_chart = _get_stock_annual_dividend(stock)
+        if stock_total_for_chart > 0 and months_list:
+            share_per_month = stock_total_for_chart / Decimal(str(len(months_list)))
+            for m in months_list:
+                monthly_totals[m] += share_per_month
+
+        # NISA行を追加
+        if nisa_shares > 0:
+            nisa_pnl = (
+                (current_price - avg_nisa) * Decimal(str(nisa_shares))
+                if current_price is not None and avg_nisa is not None
+                else None
+            )
+            nisa_pnl_pct = (
+                ((current_price - avg_nisa) / avg_nisa * Decimal("100"))
+                if current_price is not None and avg_nisa is not None and avg_nisa > 0
+                else None
+            )
+            nisa_div_total = (
+                per_share_annual * Decimal(str(nisa_shares))
+                if per_share_annual > 0
+                else Decimal("0")
+            )
+            grand_total_dividend += nisa_div_total
+            stock_rows.append(
+                {
+                    "code": stock.code,
+                    "name": stock.name,
+                    "account_badge": "NISA",
+                    "current_price": current_price,
+                    "avg_price": avg_nisa,
+                    "pnl": nisa_pnl,
+                    "pnl_pct": nisa_pnl_pct,
+                    "nisa_shares": nisa_shares,
+                    "tokutei_shares": 0,
+                    "kenri_tsuki": stock.kenri_tsuki or "-",
+                    "dividend_per_share": stock.dividend_amount,
+                    "row_total": nisa_div_total,
+                }
+            )
+
+        # 特定行を追加
+        if tokutei_shares > 0:
+            tokutei_pnl_pct = (
+                ((current_price - avg_tokutei) / avg_tokutei * Decimal("100"))
+                if current_price is not None
+                and avg_tokutei is not None
+                and avg_tokutei > 0
+                else None
+            )
+            tokutei_div_total = (
+                per_share_annual * Decimal(str(tokutei_shares))
+                if per_share_annual > 0
+                else Decimal("0")
+            )
+            grand_total_dividend += tokutei_div_total
+            stock_rows.append(
+                {
+                    "code": stock.code,
+                    "name": stock.name,
+                    "account_badge": "特定",
+                    "current_price": current_price,
+                    "avg_price": avg_tokutei,
+                    "pnl": tokutei_pnl if tokutei_has_pnl else None,
+                    "pnl_pct": tokutei_pnl_pct,
+                    "nisa_shares": 0,
+                    "tokutei_shares": tokutei_shares,
+                    "kenri_tsuki": stock.kenri_tsuki or "-",
+                    "dividend_per_share": stock.dividend_amount,
+                    "row_total": tokutei_div_total,
+                }
+            )
 
     month_labels = [f"{m}月" for m in range(1, 13)]
     monthly_total_list = [monthly_totals[m] for m in range(1, 13)]
@@ -545,3 +642,15 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
         "total_pnl_status": total_pnl_status,
     }
     return render(request, "stocks/dividend_summary.html", context)
+
+
+def _get_safe_return_url(request: HttpRequest) -> str:
+    allowed_urls = {
+        reverse("stock_list"),
+        reverse("dividend_summary"),
+    }
+    default_url = reverse("stock_list")
+    candidate = request.POST.get("next") or request.GET.get("next") or ""
+    if candidate in allowed_urls:
+        return candidate
+    return default_url

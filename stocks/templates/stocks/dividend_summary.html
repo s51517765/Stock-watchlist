@@ -7,14 +7,14 @@
     <title>月別配当・口座別含み益サマリー</title>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
-        body { font-family: sans-serif; margin: 16px; background: #f5f6f8; color: #222; }
+        body { font-family: sans-serif; margin: 16px; padding-bottom: 84px; background: #f5f6f8; color: #222; }
         .container { max-width: 1280px; margin: 0 auto; }
         .top-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
         .card { background: #fff; border: 1px solid #dee2e6; border-radius: 8px; padding: 16px; margin-bottom: 20px; }
         .card h2 { font-size: 16px; margin: 0 0 12px 0; }
         .chart-wrap { position: relative; height: 280px; width: 100%; }
-        .table-wrap { overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 960px; }
+        .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; background: #fff; }
         th, td { border: 1px solid #dee2e6; padding: 8px 10px; }
         th { background: #f8f9fa; text-align: center; white-space: nowrap; }
         td.num { text-align: right; white-space: nowrap; }
@@ -28,7 +28,71 @@
         .pnl-plus { color: #0d6efd; font-weight: bold; }
         .pnl-minus { color: #dc3545; font-weight: bold; }
         .pnl-zero { color: #333333; font-weight: bold; }
-        .btn { display: inline-block; padding: 7px 14px; border-radius: 5px; text-decoration: none;  color: #0000ff; font-size: 13px;}
+        .acct-badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; margin-left: 6px; background: #e9ecef; color: #333; }
+        .back-link { color: #0000ff; text-decoration: none; font-size: 13px; }
+        .back-link:hover { text-decoration: underline; }
+
+        /* 選択行のハイライト */
+        tbody tr { cursor: pointer; }
+        tbody tr.selected,
+        tbody tr.selected td {
+            background-color: #cfe2ff !important;
+        }
+        tbody tr.selected td.total-col {
+            background-color: #b6d4fe !important;
+        }
+
+        /* 銘柄名：長い場合は改行させる */
+        th.name-col, td.name-col {
+            white-space: normal;
+            word-break: break-word;
+            min-width: 120px;
+            max-width: 180px;
+            line-height: 1.35;
+        }
+
+        /* 左端列の固定（コード列を固定） */
+        .sticky-col-1 {
+            position: sticky;
+            left: 0;
+            z-index: 2;
+            background: #fff;
+            box-shadow: 2px 0 4px rgba(0, 0, 0, 0.06);
+        }
+        thead .sticky-col-1 {
+            background: #f8f9fa;
+            z-index: 3;
+        }
+        tfoot .sticky-col-1 {
+            background: #f1f3f5;
+            z-index: 3;
+        }
+
+        /* 下部アクションバー */
+        .btn { padding: 6px 12px; background: #007bff; color: #fff; border: none; border-radius: 4px; text-decoration: none; cursor: pointer; white-space: nowrap; font-size: 13px; display: inline-block; }
+        .btn-primary { background: #007bff; }
+        .action-bar { background: #212529; color: #fff; padding: 10px 14px; display: none; position: fixed; bottom: 0; left: 0; right: 0; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; z-index: 1000; box-sizing: border-box; }
+        .action-bar.active { display: flex; }
+
+        /* スマホ向け微調整 */
+        @media (max-width: 600px) {
+            body { margin: 10px; padding-bottom: 96px; font-size: 12px; }
+            .card { padding: 12px; }
+            table { font-size: 12px; min-width: 680px; }
+            th, td { padding: 6px 6px; }
+            th.name-col, td.name-col {
+                min-width: 105px;
+                max-width: 135px;
+            }
+            .acct-badge {
+                display: inline-block;
+                margin-left: 2px;
+                padding: 1px 4px;
+                font-size: 10px;
+            }
+            .action-bar { padding: 6px 8px; gap: 6px; }
+            .action-bar .btn { padding: 4px 6px; font-size: 11px; }
+        }
     </style>
 </head>
 <body>
@@ -74,25 +138,19 @@
 
     {# 月ごとの配当棒グラフ #}
     <div class="card">
-        <h2>月別 見込み配当グラフ（複数配当月は均等配分）</h2>
+        <h2>月別 配当見込み</h2>
+        （複数配当月は均等配分）
         <div class="chart-wrap">
             <canvas id="monthlyDividendChart"></canvas>
         </div>
     </div>
 
-    {# 月ごとの配当金額表（右端に合計・0円の銘柄行は省略） #}
+    {# 月別配当見込み表 #}
     <div class="card">
-        <h2>月別 配当金額表</h2>
         <div class="table-wrap">
-            <table>
+            <table style="min-width: 720px;">
                 <thead>
                     <tr>
-                        <th>コード</th>
-                        <th>銘柄名</th>
-                        <th>権利月</th>
-                        <th>NISA</th>
-                        <th>特定</th>
-                        <th>一株配当</th>
                         {% for label in month_labels %}
                             <th>{{ label }}</th>
                         {% endfor %}
@@ -100,66 +158,124 @@
                     </tr>
                 </thead>
                 <tbody>
-                    {% for row in stock_rows %}
-                        <tr>
-                            <td class="center">{{ row.code }}</td>
-                            <td>{{ row.name }}</td>
-                            <td class="center">{{ row.kenri_tsuki }}</td>
-                            <td class="num">
-                                {% if row.nisa_shares > 0 %}
-                                    {{ row.nisa_shares|intcomma }}株
-                                {% endif %}
-                            </td>
-                            <td class="num">
-                                {% if row.tokutei_shares > 0 %}
-                                    {{ row.tokutei_shares|intcomma }}株
-                                {% endif %}
-                            </td>
-                            <td class="num">
-                                {% if row.dividend_per_share is not None %}
-                                    {{ row.dividend_per_share|floatformat:2 }}円
-                                {% endif %}
-                            </td>
-                            {% for val in row.month_values %}
-                                <td class="num">
-                                    {% if val > 0 %}
-                                        {{ val|floatformat:0|intcomma }}円
-                                    {% endif %}
-                                </td>
-                            {% endfor %}
-                            <td class="num total-col">{{ row.row_total|floatformat:0|intcomma }}円</td>
-                        </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="19" class="center" style="color: #777;">表示対象の銘柄がありません。</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-                <tfoot>
                     <tr class="total-row">
-                        <td colspan="3" class="center">月別合計</td>
-                        <td class="num"></td>
-                        <td class="num"></td>
-                        <td class="num"></td>
-                        {% for m_total in monthly_total_list %}
+                        {% for val in monthly_total_list %}
                             <td class="num">
-                                {% if m_total > 0 %}
-                                    {{ m_total|floatformat:0|intcomma }}円
+                                {% if val > 0 %}
+                                    {{ val|floatformat:0|intcomma }}円
+                                {% else %}
+                                    0円
                                 {% endif %}
                             </td>
                         {% endfor %}
                         <td class="num total-col">
                             {% if grand_total_dividend > 0 %}
                                 {{ grand_total_dividend|floatformat:0|intcomma }}円
+                            {% else %}
+                                0円
                             {% endif %}
                         </td>
                     </tr>
-                </tfoot>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {# ポジションリスト #}
+    <div class="card">
+        <h2>ポジションリスト</h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th class="sticky-col-1">コード</th>
+                        <th class="name-col">銘柄名</th>
+                        <th>現在価格</th>
+                        <th>取得単価</th>
+                        <th>含み益</th>
+                        <th>株数</th>
+                        <th>権利月</th>
+                        <th>一株配当</th>
+                        <th class="total-col">配当合計</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in stock_rows %}
+                        <tr onclick="selectRow(this, '{{ row.code }}')">
+                            <td class="center sticky-col-1">{{ row.code }}</td>
+                            <td class="name-col">
+                                {{ row.name }}
+                                {% if row.account_badge %}
+                                    <span class="acct-badge">{{ row.account_badge }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="num">
+                                {% if row.current_price is not None %}
+                                    {{ row.current_price|floatformat:1|intcomma }}円
+                                {% endif %}
+                            </td>
+                            <td class="num">
+                                {% if row.avg_price is not None %}
+                                    {{ row.avg_price|floatformat:1|intcomma }}円
+                                {% endif %}
+                            </td>
+                            <td class="num">
+                                {% if row.pnl is not None %}
+                                    <span class="{% if row.pnl > 0 %}pnl-plus{% elif row.pnl < 0 %}pnl-minus{% else %}pnl-zero{% endif %}">
+                                        {% if row.pnl > 0 %}+{% endif %}{{ row.pnl|floatformat:0|intcomma }}円
+                                        {% if row.pnl_pct is not None %}
+                                            <br><span style="font-size: 11px;">({% if row.pnl_pct > 0 %}+{% endif %}{{ row.pnl_pct|floatformat:1 }}%)</span>
+                                        {% endif %}
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td class="num">
+                                {% if row.nisa_shares > 0 %}
+                                    {{ row.nisa_shares|intcomma }}株
+                                {% elif row.tokutei_shares > 0 %}
+                                    {{ row.tokutei_shares|intcomma }}株
+                                {% endif %}
+                            </td>
+                            <td class="center">{{ row.kenri_tsuki }}</td>
+                            <td class="num">
+                                {% if row.dividend_per_share is not None %}
+                                    {{ row.dividend_per_share|floatformat:2 }}円
+                                {% else %}
+                                    0円
+                                {% endif %}
+                            </td>
+                            <td class="num total-col">
+                                {% if row.row_total > 0 %}
+                                    {{ row.row_total|floatformat:0|intcomma }}円
+                                {% else %}
+                                    0円
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="9" class="center" style="color: #777;">表示対象の銘柄がありません。</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
             </table>
         </div>
     </div>
 
     <a class="back-link" href="{% url 'stock_list' %}">← 銘柄一覧へ戻る</a>
+</div>
+
+<!-- 行選択時のアクションバー -->
+<div id="actionBar" class="action-bar">
+    <span id="selectedCodeText">選択中: なし</span>
+    <div>
+        <button id="updateBtn" class="btn" style="background: #28a745;">株価更新</button>
+        <a id="yahooLink" href="#" target="_blank" class="btn btn-primary">YahooFinance</a>
+        <a id="ManexLink" href="#" target="_blank" class="btn" style="color: #000000; background: #dfdc2b;">銘柄スカウター</a>
+        <button id="editBtn" class="btn" style="background: #ce6b31; padding-left: 24px; padding-right: 24px;"> 編集 </button>
+        <button id="deleteBtn" class="btn" style="background: #FF0000;">削除</button>
+    </div>
+</div>
 
 <script>
     const labels = {{ chart_labels_json|safe }};
@@ -201,6 +317,46 @@
                     }
                 }
             }
+        }
+    });
+
+    let selectedStockCode = null;
+
+    function selectRow(row, code) {
+        document.querySelectorAll('tbody tr').forEach(tr => tr.classList.remove('selected'));
+        row.classList.add('selected');
+        selectedStockCode = code;
+
+        document.getElementById('selectedCodeText').innerText = '選択中: ' + code;
+        document.getElementById('yahooLink').href = 'https://finance.yahoo.co.jp/quote/' + code + '/dividend';
+        document.getElementById('ManexLink').href = 'https://monex.ifis.co.jp/index.php?sa=report_dps&bcode=' + code;
+        document.getElementById('actionBar').classList.add('active');
+    }
+
+    document.getElementById('editBtn').addEventListener('click', function() {
+        if (!selectedStockCode) {
+            alert('銘柄を選択してください。');
+            return;
+        }
+        window.location.href = '/edit/' + selectedStockCode + '/';
+    });
+
+    document.getElementById('updateBtn').addEventListener('click', function() {
+        if (!selectedStockCode) {
+            alert('更新する銘柄を選択してください。');
+            return;
+        }
+        window.location.href = '/update/' + selectedStockCode + '/';
+    });
+
+    document.getElementById('deleteBtn').addEventListener('click', function() {
+        if (!selectedStockCode) {
+            alert('削除する銘柄を選択してください。');
+            return;
+        }
+
+        if (confirm('銘柄「' + selectedStockCode + '」を本当に削除しますか？\n（関連する価格履歴も削除されます）')) {
+            window.location.href = '/delete/' + selectedStockCode + '/';
         }
     });
 </script>
