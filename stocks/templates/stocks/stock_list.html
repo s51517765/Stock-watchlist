@@ -71,30 +71,34 @@
     <div class="btn-group">
         <a href="{% url 'stock_create' %}" class="btn">[ ➕ 新規登録 ]</a>
         <a href="{% url 'score_settings' %}" class="btn">[ ⚙️ 設定 ]</a>
-        <a href="{% url 'dividend_summary' %}" class="btn">[ 💰 配当 ]</a>
+        <a href="{% url 'dividend_summary' %}" class="btn">[ 💰 ポジション・配当 ]</a>
     </div>
     <div class="btn-group">
         <span>ソート:</span>
         <!-- コード順ボタン -->
-        <a href="?sort=code&order={% if current_sort == 'code' %}{{ next_order }}{% else %}asc{% endif %}" 
+        <a href="?sort=code&order={% if current_sort == 'code' %}{{ next_order }}{% else %}asc{% endif %}{% if has_pos %}&has_pos={{ has_pos }}{% endif %}" 
         class="btn btn-secondary btn-sm {% if current_sort == 'code' %}active-sort{% endif %}">
             コード順 {% if current_sort == 'code' %}{% if current_order == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
         </a>
 
         <!-- 利回り順ボタン -->
-        <a href="?sort=yield&order={% if current_sort == 'yield' %}{{ next_order }}{% else %}desc{% endif %}" 
+        <a href="?sort=yield&order={% if current_sort == 'yield' %}{{ next_order }}{% else %}desc{% endif %}{% if has_pos %}&has_pos={{ has_pos }}{% endif %}" 
         class="btn btn-secondary btn-sm {% if current_sort == 'yield' %}active-sort{% endif %}">
             利回り順 {% if current_sort == 'yield' %}{% if current_order == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
         </a>
 
         <!-- BB順ボタン -->
-        <a href="?sort=bb&order={% if current_sort == 'bb' %}{{ next_order }}{% else %}asc{% endif %}" 
+        <a href="?sort=bb&order={% if current_sort == 'bb' %}{{ next_order }}{% else %}asc{% endif %}{% if has_pos %}&has_pos={{ has_pos }}{% endif %}" 
         class="btn btn-secondary btn-sm {% if current_sort == 'bb' %}active-sort{% endif %}">
             BB順 {% if current_sort == 'bb' %}{% if current_order == 'asc' %}▲{% else %}▼{% endif %}{% endif %}
         </a>
 
         <!-- ポジション抽出 -->
-        {% if has_pos %}
+        {% if has_pos == "1" %}
+            <a href="?sort={{ current_sort }}&order={{ current_order }}&has_pos=2" class="btn">
+                ポジション外
+            </a>
+        {% elif has_pos == "2" %}
             <a href="?sort={{ current_sort }}&order={{ current_order }}" class="btn">
                 ポジション解除
             </a>

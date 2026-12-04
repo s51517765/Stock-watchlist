@@ -32,6 +32,11 @@
         .back-link { color: #0000ff; text-decoration: none; font-size: 13px; }
         .back-link:hover { text-decoration: underline; }
 
+        /* 抽出ボタン */
+        .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+        .filter-btn { padding: 5px 12px; border: 1px solid #ced4da; border-radius: 4px; background: #fff; color: #333; text-decoration: none; font-size: 12px; }
+        .filter-btn.active { background: #0d6efd; border-color: #0d6efd; color: #fff; font-weight: bold; }
+
         /* 選択行のハイライト */
         tbody tr { cursor: pointer; }
         tbody tr.selected,
@@ -184,6 +189,16 @@
     {# ポジションリスト #}
     <div class="card">
         <h2>ポジションリスト</h2>
+        {% if badge_options %}
+        <div class="filter-bar">
+            <span style="font-size: 12px; color: #666;">口座抽出:</span>
+            <a href="?" class="filter-btn {% if not selected_badge %}active{% endif %}">すべて</a>
+            {% for b in badge_options %}
+                <a href="?badge={{ b|urlencode }}" class="filter-btn {% if selected_badge == b %}active{% endif %}">{{ b }}</a>
+            {% endfor %}
+        </div>
+        {% endif %}
+        <div class="table-wrap">
         <div class="table-wrap">
             <table>
                 <thead>
@@ -211,7 +226,9 @@
                             </td>
                             <td class="num">
                                 {% if row.current_price is not None %}
-                                    {{ row.current_price|floatformat:1|intcomma }}円
+                                    <span class="{% if row.pnl is not None and row.pnl > 0 %}pnl-plus{% elif row.pnl is not None and row.pnl < 0 %}pnl-minus{% endif %}">
+                                        {{ row.current_price|floatformat:1|intcomma }}円
+                                    </span>
                                 {% endif %}
                             </td>
                             <td class="num">

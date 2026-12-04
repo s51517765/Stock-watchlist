@@ -23,7 +23,9 @@ def stock_list(request):
     """銘柄一覧画面"""
     sort_key = request.GET.get("sort", "code")
     order = request.GET.get("order", "asc")  # デフォルトは昇順
-    has_pos = request.GET.get("has_pos") == "1"
+    has_pos = request.GET.get("has_pos", "")
+    if has_pos not in ("1", "2"):
+        has_pos = ""
 
     if sort_key == "code":
         field = "code"
@@ -37,16 +39,20 @@ def stock_list(request):
 
     order_field = f"-{field}" if order == "desc" else field
 
+    pos_condition = (
+        Q(position__isnull=False) & ~Q(position="") & ~Q(position="-")
+        | Q(position_nisa__gt=0)
+        | Q(position_matsui__gt=0)
+        | Q(position_sbi__gt=0)
+        | Q(position_monex__gt=0)
+        | Q(position_other__gt=0)
+    )
+
     queryset = Stock.objects.all()
-    if has_pos:
-        queryset = queryset.filter(
-            Q(position__isnull=False) & ~Q(position="") & ~Q(position="-")
-            | Q(position_nisa__gt=0)
-            | Q(position_matsui__gt=0)
-            | Q(position_sbi__gt=0)
-            | Q(position_monex__gt=0)
-            | Q(position_other__gt=0)
-        ).distinct()
+    if has_pos == "1":
+        queryset = queryset.filter(pos_condition).distinct()
+    elif has_pos == "2":
+        queryset = queryset.exclude(pos_condition).distinct()
 
     stocks = list(queryset.order_by(order_field, "code"))
 
@@ -497,6 +503,7 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
         tokutei_pnl = Decimal("0")
         tokutei_has_pnl = False
 
+        account_badge = ""
         for key, pos_attr, price_attr in tokutei_defs:
             qty = getattr(stock, pos_attr) or 0
             price = getattr(stock, price_attr)
@@ -507,6 +514,11 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
             if pnl_by_key.get(key) is not None:
                 tokutei_pnl += pnl_by_key[key]
                 tokutei_has_pnl = True
+
+                account_badge = next(
+                    (label for key2, label, _, _ in account_defs if key2 == key),
+                    None,
+                )  # -> "松井"
 
         avg_tokutei = (
             (tokutei_cost / Decimal(str(tokutei_shares)))
@@ -575,7 +587,7 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
                 {
                     "code": stock.code,
                     "name": stock.name,
-                    "account_badge": "特定",
+                    "account_badge": account_badge,
                     "current_price": current_price,
                     "avg_price": avg_tokutei,
                     "pnl": tokutei_pnl if tokutei_has_pnl else None,
@@ -630,9 +642,27 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
     else:
         total_pnl_status = "zero"
 
+    # アカウント抽出
+    selected_badge = (request.GET.get("badge") or "").strip()
+
+    # 存在する account_badge を順序を保って抽出
+    badge_options = []
+    for r in stock_rows:
+        b = r.get("account_badge")
+        if b and b not in badge_options:
+            badge_options.append(b)
+
+    filtered_stock_rows = (
+        [r for r in stock_rows if r.get("account_badge") == selected_badge]
+        if selected_badge
+        else stock_rows
+    )
+
     context = {
         "month_labels": month_labels,
-        "stock_rows": stock_rows,
+        "stock_rows": filtered_stock_rows,
+        "badge_options": badge_options,
+        "selected_badge": selected_badge,
         "monthly_total_list": monthly_total_list,
         "grand_total_dividend": grand_total_dividend,
         "chart_labels_json": json.dumps(month_labels, ensure_ascii=False),
@@ -641,6 +671,7 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
         "grand_total_pnl": grand_total_pnl if any_pnl_exists else None,
         "total_pnl_status": total_pnl_status,
     }
+
     return render(request, "stocks/dividend_summary.html", context)
 
 
