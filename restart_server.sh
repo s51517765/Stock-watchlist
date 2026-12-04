@@ -1,23 +1,21 @@
 #!/usr/bin/env bash
 set -e
 
-APP_DIR="/home/raspberrypi3/stock_app"
-VENV_PYTHON="/home/raspberrypi3/stock_app/venv/bin/python"
-LOG_DIR="/home/raspberrypi3/stock_app/logs"
+# このスクリプトが配置されているディレクトリを取得
+APP_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+VENV_PYTHON="$APP_DIR/venv/bin/python"
+LOG_DIR="$APP_DIR/logs"
 LOG_FILE="$LOG_DIR/runserver.log"
 
 mkdir -p "$LOG_DIR"
 cd "$APP_DIR"
 
 echo "Stopping existing runserver processes..."
-# 既存の runserver 関連プロセスを停止（自分自身やスクリプト名は除外）
-pkill -f "manage.py runserver" || true
-sleep 1
 
-# もし残っていたら強制終了
-if pgrep -f "manage.py runserver" >/dev/null 2>&1; then
-    pkill -9 -f "manage.py runserver" || true
-    sleep 1
+# 既存の runserver 関連プロセスを停止（8000のみ）
+if command -v fuser >/dev/null 2>&1; then
+    sudo fuser -k 8000/tcp || true
 fi
 
 echo "Starting runserver with nohup..."
