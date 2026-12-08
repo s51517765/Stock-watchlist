@@ -16,6 +16,9 @@ from .forms import ScoreSettingForm
 from django.db.models import Q
 from decimal import Decimal, InvalidOperation
 from django.urls import reverse
+from django.http import HttpRequest, HttpResponse, StreamingHttpResponse
+import csv
+from urllib.parse import quote
 
 
 @login_required
@@ -685,3 +688,453 @@ def _get_safe_return_url(request: HttpRequest) -> str:
     if candidate in allowed_urls:
         return candidate
     return default_url
+
+
+def _build_position_rows_and_summary():
+    stocks = list(Stock.objects.all().order_by("code"))
+
+    monthly_totals = {m: Decimal("0") for m in range(1, 13)}
+    stock_rows = []
+    grand_total_dividend = Decimal("0")
+
+    account_defs = [
+        ("nisa", "NISA", "position_nisa", "avg_price_nisa"),
+        ("matsui", "松井", "position_matsui", "avg_price_matsui"),
+        ("sbi", "SBI", "position_sbi", "avg_price_sbi"),
+        ("monex", "マネックス", "position_monex", "avg_price_monex"),
+        ("other", "その他", "position_other", "avg_price_other"),
+    ]
+    tokutei_defs = [
+        ("matsui", "position_matsui", "avg_price_matsui"),
+        ("sbi", "position_sbi", "avg_price_sbi"),
+        ("monex", "position_monex", "avg_price_monex"),
+        ("other", "position_other", "avg_price_other"),
+    ]
+    account_pnl_totals = {key: Decimal("0") for key, _, _, _ in account_defs}
+    account_pnl_has_data = {key: False for key, _, _, _ in account_defs}
+
+    for stock in stocks:
+        months_list = _parse_kenri_months(stock.kenri_tsuki)
+        annual_div_per_share = (
+            Decimal(str(stock.dividend_amount))
+            if stock.dividend_amount is not None
+            else Decimal("0")
+        )
+        current_price = (
+            Decimal(str(stock.current_price))
+            if stock.current_price is not None
+            else None
+        )
+        per_share_annual = (
+            annual_div_per_share
+            if annual_div_per_share > 0
+            else _get_stock_annual_dividend(stock)
+        )
+
+        pnl_by_key = {}
+        for key, _, pos_attr, price_attr in account_defs:
+            shares = getattr(stock, pos_attr)
+            avg_price = getattr(stock, price_attr)
+            info = _calc_account_pnl(shares, avg_price, stock.current_price)
+            pnl_by_key[key] = info["pnl"]
+            if info["pnl"] is not None:
+                account_pnl_totals[key] += info["pnl"]
+                account_pnl_has_data[key] = True
+
+        nisa_shares = stock.position_nisa or 0
+        avg_nisa = (
+            Decimal(str(stock.avg_price_nisa))
+            if stock.avg_price_nisa is not None
+            else None
+        )
+
+        tokutei_shares = 0
+        tokutei_cost = Decimal("0")
+        tokutei_pnl = Decimal("0")
+        tokutei_has_pnl = False
+
+        for key, pos_attr, price_attr in tokutei_defs:
+            qty = getattr(stock, pos_attr) or 0
+            price = getattr(stock, price_attr)
+            if qty > 0:
+                tokutei_shares += qty
+                if price is not None:
+                    tokutei_cost += Decimal(str(qty)) * Decimal(str(price))
+            if pnl_by_key.get(key) is not None:
+                tokutei_pnl += pnl_by_key[key]
+                tokutei_has_pnl = True
+
+        avg_tokutei = (
+            (tokutei_cost / Decimal(str(tokutei_shares)))
+            if tokutei_shares > 0 and tokutei_cost > 0
+            else None
+        )
+
+        stock_total_for_chart = _get_stock_annual_dividend(stock)
+        if stock_total_for_chart > 0 and months_list:
+            share_per_month = stock_total_for_chart / Decimal(str(len(months_list)))
+            for m in months_list:
+                monthly_totals[m] += share_per_month
+
+        if nisa_shares > 0:
+            nisa_pnl = (
+                (current_price - avg_nisa) * Decimal(str(nisa_shares))
+                if current_price is not None and avg_nisa is not None
+                else None
+            )
+            nisa_pnl_pct = (
+                ((current_price - avg_nisa) / avg_nisa * Decimal("100"))
+                if current_price is not None and avg_nisa is not None and avg_nisa > 0
+                else None
+            )
+            nisa_div_total = (
+                per_share_annual * Decimal(str(nisa_shares))
+                if per_share_annual > 0
+                else Decimal("0")
+            )
+            grand_total_dividend += nisa_div_total
+            stock_rows.append(
+                {
+                    "code": stock.code,
+                    "name": stock.name,
+                    "account_badge": "NISA",
+                    "current_price": current_price,
+                    "avg_price": avg_nisa,
+                    "pnl": nisa_pnl,
+                    "pnl_pct": nisa_pnl_pct,
+                    "shares": nisa_shares,
+                    "nisa_shares": nisa_shares,
+                    "tokutei_shares": 0,
+                    "kenri_tsuki": stock.kenri_tsuki or "-",
+                    "dividend_per_share": stock.dividend_amount,
+                    "row_total": nisa_div_total,
+                }
+            )
+
+        if tokutei_shares > 0:
+            tokutei_pnl_pct = (
+                ((current_price - avg_tokutei) / avg_tokutei * Decimal("100"))
+                if current_price is not None
+                and avg_tokutei is not None
+                and avg_tokutei > 0
+                else None
+            )
+            tokutei_div_total = (
+                per_share_annual * Decimal(str(tokutei_shares))
+                if per_share_annual > 0
+                else Decimal("0")
+            )
+            grand_total_dividend += tokutei_div_total
+            stock_rows.append(
+                {
+                    "code": stock.code,
+                    "name": stock.name,
+                    "account_badge": "特定",
+                    "current_price": current_price,
+                    "avg_price": avg_tokutei,
+                    "pnl": tokutei_pnl if tokutei_has_pnl else None,
+                    "pnl_pct": tokutei_pnl_pct,
+                    "shares": tokutei_shares,
+                    "nisa_shares": 0,
+                    "tokutei_shares": tokutei_shares,
+                    "kenri_tsuki": stock.kenri_tsuki or "-",
+                    "dividend_per_share": stock.dividend_amount,
+                    "row_total": tokutei_div_total,
+                }
+            )
+
+    return {
+        "stock_rows": stock_rows,
+        "monthly_totals": monthly_totals,
+        "grand_total_dividend": grand_total_dividend,
+        "account_defs": account_defs,
+        "account_pnl_totals": account_pnl_totals,
+        "account_pnl_has_data": account_pnl_has_data,
+    }
+
+
+@login_required
+def position_list_csv(request: HttpRequest) -> HttpResponse:
+    """ポジションリストのCSV出力（口座別・バッジ別対応）"""
+    selected_badge = (request.GET.get("badge") or "").strip()
+    stocks = list(Stock.objects.all().order_by("code"))
+
+    account_defs = [
+        ("nisa", "NISA", "position_nisa", "avg_price_nisa"),
+        ("matsui", "松井", "position_matsui", "avg_price_matsui"),
+        ("sbi", "SBI", "position_sbi", "avg_price_sbi"),
+        ("monex", "マネックス", "position_monex", "avg_price_monex"),
+        ("other", "その他", "position_other", "avg_price_other"),
+    ]
+
+    # badge パラメータをキーまたは表示名（NISA / SBI / 松井 / マネックス / その他 / 特定）に正規化
+    target_keys = None
+    if selected_badge:
+        upper_badge = selected_badge.upper()
+        if upper_badge == "NISA":
+            target_keys = {"nisa"}
+        elif selected_badge == "特定":
+            target_keys = {"matsui", "sbi", "monex", "other"}
+        else:
+            matched = {
+                key
+                for key, label, _, _ in account_defs
+                if key.lower() == selected_badge.lower() or label == selected_badge
+            }
+            target_keys = matched if matched else set()
+
+    rows = []
+    for stock in stocks:
+        current_price = (
+            Decimal(str(stock.current_price))
+            if stock.current_price is not None
+            else None
+        )
+        per_share_div = (
+            Decimal(str(stock.dividend_amount))
+            if stock.dividend_amount is not None
+            else Decimal("0")
+        )
+
+        for key, label, pos_attr, price_attr in account_defs:
+            if target_keys is not None and key not in target_keys:
+                continue
+
+            shares = getattr(stock, pos_attr) or 0
+            if shares <= 0:
+                continue
+
+            avg_raw = getattr(stock, price_attr)
+            avg_price = Decimal(str(avg_raw)) if avg_raw is not None else None
+            info = _calc_account_pnl(shares, avg_price, current_price)
+            row_total = (
+                per_share_div * Decimal(str(shares))
+                if per_share_div > 0
+                else Decimal("0")
+            )
+
+            rows.append(
+                {
+                    "code": stock.code,
+                    "name": stock.name,
+                    "account_badge": label,
+                    "current_price": current_price,
+                    "avg_price": avg_price,
+                    "pnl": info["pnl"],
+                    "pnl_pct": info["pnl_rate"],
+                    "shares": shares,
+                    "kenri_tsuki": stock.kenri_tsuki or "-",
+                    "dividend_per_share": stock.dividend_amount,
+                    "row_total": row_total,
+                }
+            )
+
+    # 口座キーをファイル名用にマッピング（英字ベースで安全にする）
+    badge_slug_map = {
+        "nisa": "nisa",
+        "matsui": "matsui",
+        "sbi": "sbi",
+        "monex": "monex",
+        "other": "other",
+        "特定": "tokutei",
+    }
+    slug = (
+        badge_slug_map.get(selected_badge.lower(), "all") if selected_badge else "all"
+    )
+    today_str = datetime.date.today().strftime("%Y%m%d")
+
+    ascii_filename = f"positions_{slug}_{today_str}.csv"
+    utf8_filename = f"positions_{selected_badge or 'all'}_{today_str}.csv"
+    encoded_filename = quote(utf8_filename)
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (
+        f'attachment; filename="{ascii_filename}"; '
+        f"filename*=UTF-8''{encoded_filename}"
+    )
+    response.write("\ufeff")
+
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "コード",
+            "銘柄名",
+            "口座",
+            "現在価格",
+            "取得単価",
+            "含み益",
+            "含み益率(%)",
+            "株数",
+            "権利月",
+            "一株配当",
+            "配当合計",
+        ]
+    )
+
+    for r in rows:
+        kenri_raw = (r.get("kenri_tsuki") or "").strip()
+        kenri_csv_val = f"'{kenri_raw}" if kenri_raw and kenri_raw != "-" else kenri_raw
+
+        writer.writerow(
+            [
+                str(r.get("code", "")).strip(),
+                str(r.get("name", "")).strip(),
+                str(r.get("account_badge", "")).strip(),
+                (
+                    f"{float(r['current_price']):.1f}"
+                    if r.get("current_price") is not None
+                    else ""
+                ),
+                (
+                    f"{float(r['avg_price']):.1f}"
+                    if r.get("avg_price") is not None
+                    else ""
+                ),
+                int(round(r["pnl"])) if r.get("pnl") is not None else "",
+                f"{float(r['pnl_pct']):.1f}" if r.get("pnl_pct") is not None else "",
+                r["shares"],
+                kenri_csv_val,
+                (
+                    f"{float(r['dividend_per_share']):.2f}"
+                    if r.get("dividend_per_share") is not None
+                    else ""
+                ),
+                int(round(r["row_total"])),
+            ]
+        )
+
+    return response
+
+
+import csv
+import datetime
+from django.contrib.auth.decorators import login_required
+from django.db.models import Q
+from django.http import HttpRequest, HttpResponse
+
+
+def _get_filtered_sorted_stocks(request: HttpRequest):
+    sort_key = request.GET.get("sort", "code")
+    order = request.GET.get("order", "asc")
+    has_pos = request.GET.get("has_pos", "")
+    if has_pos not in ("1", "2"):
+        has_pos = ""
+
+    if sort_key == "code":
+        field = "code"
+    elif sort_key == "yield":
+        field = "dividend_yield"
+    elif sort_key == "bb":
+        field = "bollinger_band_position"
+    else:
+        sort_key = "code"
+        field = "code"
+
+    order_field = f"-{field}" if order == "desc" else field
+
+    pos_condition = (
+        Q(position__isnull=False) & ~Q(position="") & ~Q(position="-")
+        | Q(position_nisa__gt=0)
+        | Q(position_matsui__gt=0)
+        | Q(position_sbi__gt=0)
+        | Q(position_monex__gt=0)
+        | Q(position_other__gt=0)
+    )
+
+    queryset = Stock.objects.all()
+    if has_pos == "1":
+        queryset = queryset.filter(pos_condition).distinct()
+    elif has_pos == "2":
+        queryset = queryset.exclude(pos_condition).distinct()
+
+    stocks = list(queryset.order_by(order_field, "code"))
+    return stocks, sort_key, order, has_pos
+
+
+@login_required
+def stock_list_csv(request: HttpRequest) -> HttpResponse:
+    """現在の表示条件（ソート・ポジション抽出）で銘柄一覧をCSV出力"""
+    stocks, sort_key, order, has_pos = _get_filtered_sorted_stocks(request)
+
+    pos_suffix = f"_pos{has_pos}" if has_pos else "_all"
+    today_str = datetime.date.today().strftime("%Y%m%d")
+    filename = f"stocks_{sort_key}_{order}{pos_suffix}_{today_str}.csv"
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response.write("\ufeff")
+
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "コード",
+            "銘柄名",
+            "ポジション",
+            "ファンダ",
+            "現在株価",
+            "BB",
+            "σ",
+            "利回(%)",
+            "連続増配",
+            "業績推移",
+            "配当性向",
+            "配当政策",
+            "配当金額",
+            "目標株価",
+            "評価指数",
+            "優待",
+            "見込み配当",
+            "権利月",
+            "メモ",
+            "更新日",
+        ]
+    )
+
+    for stock in stocks:
+        kenri_raw = (stock.kenri_tsuki or "").strip()
+        kenri_csv = f"'{kenri_raw}" if kenri_raw and kenri_raw != "-" else kenri_raw
+
+        updated_str = (
+            stock.updated_at.strftime("%Y/%m/%d %H:%M")
+            if getattr(stock, "updated_at", None)
+            else ""
+        )
+
+        writer.writerow(
+            [
+                stock.code,
+                stock.name,
+                stock.position or "-",
+                getattr(stock, "judgement", "") or "-",
+                stock.current_price if stock.current_price is not None else "",
+                (
+                    stock.bollinger_band_position
+                    if stock.bollinger_band_position is not None
+                    else ""
+                ),
+                (
+                    stock.bollinger_band_sigma
+                    if stock.bollinger_band_sigma is not None
+                    else ""
+                ),
+                stock.dividend_yield if stock.dividend_yield is not None else "",
+                stock.consecutive_dividend_increases or "-",
+                stock.business_performance or "-",
+                (
+                    stock.dividend_payout_ratio
+                    if stock.dividend_payout_ratio is not None
+                    else ""
+                ),
+                stock.dividend_policy or "-",
+                stock.dividend_amount if stock.dividend_amount is not None else "",
+                stock.target_price if stock.target_price is not None else "",
+                stock.evaluation_score if stock.evaluation_score is not None else "",
+                stock.yuutai or "-",
+                stock.expected_dividend if stock.expected_dividend is not None else "",
+                kenri_csv,
+                stock.memo or "-",
+                updated_str,
+            ]
+        )
+
+    return response

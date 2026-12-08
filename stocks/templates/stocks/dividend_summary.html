@@ -189,6 +189,7 @@
     {# ポジションリスト #}
     <div class="card">
         <h2>ポジションリスト</h2>
+        
         {% if badge_options %}
         <div class="filter-bar">
             <span style="font-size: 12px; color: #666;">口座抽出:</span>
@@ -196,9 +197,13 @@
             {% for b in badge_options %}
                 <a href="?badge={{ b|urlencode }}" class="filter-btn {% if selected_badge == b %}active{% endif %}">{{ b }}</a>
             {% endfor %}
+            <a href="{% url 'position_list_csv' %}{% if selected_badge %}?badge={{ selected_badge|urlencode }}{% endif %}"
+                class="filter-btn" style="margin-left: auto; background: #198754; border-color: #198754; color: #fff;">
+                CSV出力
+            </a>
         </div>
         {% endif %}
-        <div class="table-wrap">
+
         <div class="table-wrap">
             <table>
                 <thead>
@@ -325,6 +330,9 @@
                 }
             },
             plugins: {
+                legend: {
+            display: false
+        },
                 tooltip: {
                     callbacks: {
                         label: function(context) {

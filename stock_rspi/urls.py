@@ -31,4 +31,5 @@ urlpatterns = [
     path("accounts/logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("", include("stocks.urls")),
     path("dividend-summary/", stock_views.dividend_summary, name="dividend_summary"),
+    path("export/csv/", stock_views.stock_list_csv, name="stock_list_csv"),
 ]
