@@ -234,6 +234,12 @@
                                     <span class="{% if row.pnl is not None and row.pnl > 0 %}pnl-plus{% elif row.pnl is not None and row.pnl < 0 %}pnl-minus{% endif %}">
                                         {{ row.current_price|floatformat:1|intcomma }}円
                                     </span>
+                                    {% if row.price_diff is not None %}
+                                        <br>
+                                        <span style="font-size: 11px;" class="{% if row.price_diff > 0 %}pnl-plus{% elif row.price_diff < 0 %}pnl-minus{% endif %}">
+                                            {% if row.price_diff > 0 %}+{% endif %}{{ row.price_diff|floatformat:1|intcomma }}円{% if row.price_diff_pct is not None %} ({% if row.price_diff_pct > 0 %}+{% endif %}{{ row.price_diff_pct|floatformat:2 }}%){% endif %}
+                                        </span>
+                                    {% endif %}
                                 {% endif %}
                             </td>
                             <td class="num">
