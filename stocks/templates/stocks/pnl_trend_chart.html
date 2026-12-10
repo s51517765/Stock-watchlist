@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>含み益推移グラフ - 株価監視ツール</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: sans-serif;
+            margin: 16px;
+            padding-bottom: 84px;
+            background: #f5f6f8;
+            color: #222;
+            font-size: 14px;
+        }
+        .container { max-width: 1280px; margin: 0 auto; }
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .top-bar h1 {
+            font-size: 20px;
+            margin: 0;
+            color: #222;
+        }
+        .back-link {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 4px;
+        }
+        .back-link a {
+            color: #0d6efd;
+            text-decoration: none;
+            font-size: 13px;
+        }
+        .back-link a:hover {
+            text-decoration: underline;
+        }
+        .card {
+            background: #fff;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 14px 16px;
+            margin-bottom: 16px;
+        }
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px 18px;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .series-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+        }
+        .group-label {
+            font-weight: bold;
+            font-size: 12px;
+            color: #555;
+            margin-right: 2px;
+        }
+        .toggle-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 9px;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            background: #f8f9fa;
+            cursor: pointer;
+            user-select: none;
+            font-size: 13px;
+            color: #222;
+        }
+        .toggle-item:hover {
+            background: #eef1f5;
+        }
+        .toggle-item input {
+            cursor: pointer;
+            margin: 0;
+        }
+        .swatch {
+            width: 12px;
+            height: 4px;
+            border-radius: 2px;
+            display: inline-block;
+        }
+        .quick-btns {
+            display: flex;
+            gap: 6px;
+        }
+        .btn-sm {
+            padding: 5px 10px;
+            font-size: 12px;
+            border: 1px solid #ced4da;
+            border-radius: 6px;
+            background: #f8f9fa;
+            color: #222;
+            cursor: pointer;
+        }
+        .btn-sm:hover {
+            background: #e9ecef;
+        }
+        .chart-wrap {
+            position: relative;
+            height: 62vh;
+            min-height: 360px;
+        }
+        .meta {
+            font-size: 12px;
+            color: #666;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="top-bar">
+        <h1>含み益推移グラフ</h1>
+        <div class="back-link">
+            <a href="{% url 'dividend_summary' %}">月別配当・含み益サマリーへ</a>
+            <a href="{% url 'stock_list' %}">←銘柄一覧へ戻る</a>
+        </div>
+    </div>
+    <div class="card">
+        <div class="toolbar">
+            <div class="series-group">
+                <span class="group-label">[右軸: 含み益]</span>
+                <label class="toggle-item">
+                    <input type="checkbox" class="series-toggle" data-index="0" checked>
+                    <span class="swatch" style="background: #0d6efd;"></span>
+                    トータル含み益
+                </label>
+                <label class="toggle-item">
+                    <input type="checkbox" class="series-toggle" data-index="1">
+                    <span class="swatch" style="background: #198754;"></span>
+                    NISA含み益
+                </label>
+                <label class="toggle-item">
+                    <input type="checkbox" class="series-toggle" data-index="2">
+                    <span class="swatch" style="background: #fd7e14;"></span>
+                    特定含み益
+                </label>
+            </div>
+
+            <div class="series-group">
+                <span class="group-label">[左軸: ベンチマーク]</span>
+                <label class="toggle-item">
+                    <input type="checkbox" class="series-toggle" data-index="3" checked>
+                    <span class="swatch" style="background: #dc3545;"></span>
+                    日経平均
+                </label>
+                <label class="toggle-item">
+                    <input type="checkbox" class="series-toggle" data-index="4">
+                    <span class="swatch" style="background: #6f42c1;"></span>
+                    TOPIX (×10換算)
+                </label>
+                <label class="toggle-item">
+                    <input type="checkbox" class="series-toggle" data-index="5">
+                    <span class="swatch" style="background: #0dcaf0;"></span>
+                    NYダウ
+                </label>
+            </div>
+
+            <div class="quick-btns">
+                <button type="button" id="btnAllOn" class="btn-sm">全表示</button>
+                <button type="button" id="btnPnlOnly" class="btn-sm">含み益のみ</button>
+                <button type="button" id="btnResetDefault" class="btn-sm">初期表示</button>
+            </div>
+        </div>
+        <div class="meta">記録日数: {{ snapshot_count }}日分（左軸: ベンチマーク / 右軸: 含み益・円）</div>
+    </div>
+
+    <div class="card">
+        <div class="chart-wrap">
+            <canvas id="pnlTrendChart"></canvas>
+        </div>
+    </div>
+</div>
+    <script>
+        const rawData = {{ chart_data_json|safe }};
+
+        const datasets = [
+            {
+                label: "トータル含み益",
+                data: rawData.total_pnl,
+                yAxisID: "yRight",
+                borderColor: "#0d6efd",
+                backgroundColor: "#0d6efd",
+                borderWidth: 2.5,
+                pointRadius: 2,
+                spanGaps: true,
+                hidden: false
+            },
+            {
+                label: "NISA含み益",
+                data: rawData.nisa_pnl,
+                yAxisID: "yRight",
+                borderColor: "#198754",
+                backgroundColor: "#198754",
+                borderWidth: 2,
+                pointRadius: 2,
+                spanGaps: true,
+                hidden: true
+            },
+            {
+                label: "特定含み益",
+                data: rawData.tokutei_pnl,
+                yAxisID: "yRight",
+                borderColor: "#fd7e14",
+                backgroundColor: "#fd7e14",
+                borderWidth: 2,
+                pointRadius: 2,
+                spanGaps: true,
+                hidden: true
+            },
+            {
+                label: "日経平均",
+                data: rawData.nikkei_225,
+                yAxisID: "yLeft",
+                borderColor: "#dc3545",
+                backgroundColor: "#dc3545",
+                borderWidth: 2,
+                borderDash: [5, 3],
+                pointRadius: 1.5,
+                spanGaps: true,
+                hidden: false
+            },
+            {
+                label: "TOPIX (×10換算)",
+                data: rawData.topix,
+                yAxisID: "yLeft",
+                borderColor: "#6f42c1",
+                backgroundColor: "#6f42c1",
+                borderWidth: 2,
+                borderDash: [5, 3],
+                pointRadius: 1.5,
+                spanGaps: true,
+                hidden: true
+            },
+            {
+                label: "NYダウ",
+                data: rawData.djia,
+                yAxisID: "yLeft",
+                borderColor: "#0dcaf0",
+                backgroundColor: "#0dcaf0",
+                borderWidth: 2,
+                borderDash: [5, 3],
+                pointRadius: 1.5,
+                spanGaps: true,
+                hidden: true
+            }
+        ];
+
+        const ctx = document.getElementById("pnlTrendChart").getContext("2d");
+        const chart = new Chart(ctx, {
+            type: "line",
+            data: {
+                labels: rawData.labels,
+                datasets: datasets
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: {
+                    mode: "index",
+                    intersect: false
+                },
+                plugins: {
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                const val = context.parsed.y;
+                                if (val === null || val === undefined) {
+                                    return `${context.dataset.label}: -`;
+                                }
+                                if (context.dataset.yAxisID === "yRight") {
+                                    const sign = val > 0 ? "+" : "";
+                                    return `${context.dataset.label}: ${sign}${Math.round(val).toLocaleString()}円`;
+                                }
+                                return `${context.dataset.label}: ${val.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: {
+                            maxTicksLimit: 15
+                        }
+                    },
+                    yLeft: {
+                        type: "linear",
+                        position: "left",
+                        title: {
+                            display: true,
+                            text: "ベンチマーク"
+                        },
+                        ticks: {
+                            callback: function(value) {
+                                return Number(value).toLocaleString();
+                            }
+                        }
+                    },
+                    yRight: {
+                        type: "linear",
+                        position: "right",
+                        grid: {
+                            drawOnChartArea: false,
+                            color: function(ctx) {
+                                return ctx.tick && ctx.tick.value === 0 ? "rgba(0, 0, 0, 0.35)" : "rgba(0,0,0,0.08)";
+                            }
+                        },
+                        title: {
+                            display: true,
+                            text: "含み益（円）"
+                        },
+                        ticks: {
+                            callback: function(value) {
+                                const num = Number(value);
+                                const sign = num > 0 ? "+" : "";
+                                return `${sign}${Math.round(num).toLocaleString()}円`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        const toggles = document.querySelectorAll(".series-toggle");
+
+        function syncCheckboxesWithChart() {
+            toggles.forEach((cb) => {
+                const idx = Number(cb.dataset.index);
+                cb.checked = chart.isDatasetVisible(idx);
+            });
+        }
+
+        toggles.forEach((cb) => {
+            const idx = Number(cb.dataset.index);
+            chart.setDatasetVisibility(idx, cb.checked);
+            cb.addEventListener("change", function() {
+                chart.setDatasetVisibility(idx, this.checked);
+                chart.update();
+            });
+        });
+        chart.update();
+
+        document.getElementById("btnAllOn").addEventListener("click", function() {
+            datasets.forEach((_, idx) => chart.setDatasetVisibility(idx, true));
+            syncCheckboxesWithChart();
+            chart.update();
+        });
+
+        document.getElementById("btnPnlOnly").addEventListener("click", function() {
+            datasets.forEach((_, idx) => chart.setDatasetVisibility(idx, idx <= 2));
+            syncCheckboxesWithChart();
+            chart.update();
+        });
+
+        document.getElementById("btnResetDefault").addEventListener("click", function() {
+            const defaults = [true, false, false, true, false, false];
+            defaults.forEach((vis, idx) => chart.setDatasetVisibility(idx, vis));
+            syncCheckboxesWithChart();
+            chart.update();
+        });
+    </script>
+</body>
+</html>

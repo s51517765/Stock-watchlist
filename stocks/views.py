@@ -2,7 +2,14 @@ import datetime
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, get_object_or_404, redirect
-from .models import Stock, Holiday, AppSetting, PriceHistory, ScoreSetting
+from .models import (
+    Stock,
+    Holiday,
+    AppSetting,
+    PriceHistory,
+    ScoreSetting,
+    DailyMarketSnapshot,
+)
 from .utils import (
     fetch_yahoo_chart,
     calculate_indicators,
@@ -19,6 +26,7 @@ from django.urls import reverse
 from django.http import HttpRequest, HttpResponse, StreamingHttpResponse
 import csv
 from urllib.parse import quote
+import json
 
 
 @login_required
@@ -475,7 +483,7 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
             else None
         )
 
-        # 1株あたり年額配当（_get_stock_annual_dividend が株数込みを返す場合は必要に応じて調整してください）
+        # 1株あたり年額配当
         per_share_annual = (
             annual_div_per_share
             if annual_div_per_share > 0
@@ -1138,3 +1146,33 @@ def stock_list_csv(request: HttpRequest) -> HttpResponse:
         )
 
     return response
+
+
+def _dec_to_float(val):
+    return float(val) if val is not None else None
+
+
+@login_required
+def pnl_trend_chart(request: HttpRequest) -> HttpResponse:
+    """含み益・ベンチマーク推移の折れ線グラフページ"""
+    snapshots = list(DailyMarketSnapshot.objects.all().order_by("date"))
+
+    labels = [s.date.strftime("%Y/%m/%d") for s in snapshots]
+    chart_payload = {
+        "labels": labels,
+        "total_pnl": [_dec_to_float(s.total_pnl) for s in snapshots],
+        "nisa_pnl": [_dec_to_float(s.nisa_pnl) for s in snapshots],
+        "tokutei_pnl": [_dec_to_float(s.tokutei_pnl) for s in snapshots],
+        "nikkei_225": [_dec_to_float(s.nikkei_225) for s in snapshots],
+        "topix": [_dec_to_float(s.topix) for s in snapshots],
+        "djia": [_dec_to_float(s.djia) for s in snapshots],
+    }
+
+    return render(
+        request,
+        "stocks/pnl_trend_chart.html",
+        {
+            "chart_data_json": json.dumps(chart_payload, ensure_ascii=False),
+            "snapshot_count": len(snapshots),
+        },
+    )

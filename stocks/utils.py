@@ -11,8 +11,12 @@ def fetch_yahoo_chart(symbol):
         name (str): 銘柄名（APIから取れない場合はコード）
         price_list (list): [{'date': datetime.date, 'close': float}, ...] のリスト
     """
-    symbol_str = str(symbol)
-    if not symbol_str.endswith(".T"):
+    symbol_str = str(symbol).strip()
+    if (
+        not symbol_str.startswith("^")
+        and "." not in symbol_str
+        and not symbol_str.endswith(".T")
+    ):
         symbol_str = symbol_str + ".T"
 
     url = f"https://query2.finance.yahoo.com/v8/finance/chart/{symbol_str}?range=1y&interval=1d&events=div"

@@ -151,7 +151,6 @@ class Stock(models.Model):
 
 
 class PriceHistory(models.Model):
-    """価格推移（リングバッファ用・過去75営業日）"""
 
     stock = models.ForeignKey(
         Stock, on_delete=models.CASCADE, related_name="price_histories"
@@ -161,8 +160,63 @@ class PriceHistory(models.Model):
         max_digits=8, decimal_places=2, verbose_name="終値"
     )
 
+    # その日時点のNISA・特定ポジション、平均取得単価情報
+    nisa_shares = models.IntegerField(default=0)
+    nisa_avg_price = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    tokutei_shares = models.IntegerField(default=0)
+    tokutei_avg_price = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True
+    )
+
     class Meta:
         unique_together = ("stock", "date")
+        ordering = ["-date", "stock__code"]
+
+
+class DailyMarketSnapshot(models.Model):
+    """日次の市場指標・ポートフォリオ含み益スナップショット"""
+
+    date = models.DateField(unique=True, db_index=True, verbose_name="営業日")
+
+    # ベンチマーク終値
+    nikkei_225 = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, verbose_name="日経平均"
+    )
+    topix = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, verbose_name="TOPIX"
+    )
+    djia = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True, verbose_name="NYダウ"
+    )
+
+    # ポートフォリオ全体の含み益（損）
+    nisa_pnl = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="NISA含み益",
+    )
+    tokutei_pnl = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="特定含み益",
+    )
+    total_pnl = models.DecimalField(
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name="トータル含み益",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
         ordering = ["-date"]
 
 
