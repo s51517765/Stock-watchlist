@@ -591,7 +591,6 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
                     "kenri_tsuki": stock.kenri_tsuki or "-",
                     "dividend_per_share": stock.dividend_amount,
                     "row_total": nisa_div_total,
-                    "current_price": current_price,
                     "price_diff": price_diff,
                     "price_diff_pct": price_diff_pct,
                 }
@@ -612,6 +611,20 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
                 else Decimal("0")
             )
             grand_total_dividend += tokutei_div_total
+
+            # 前日終値との比較
+            prev_close = get_prev_close(stock)  # target_date があれば渡す（省略可）
+            price_diff = (
+                (current_price - prev_close)
+                if current_price is not None and prev_close is not None
+                else None
+            )
+            price_diff_pct = (
+                (price_diff / prev_close * Decimal("100"))
+                if price_diff is not None and prev_close not in (None, Decimal("0"))
+                else None
+            )
+
             stock_rows.append(
                 {
                     "code": stock.code,
@@ -626,7 +639,6 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
                     "kenri_tsuki": stock.kenri_tsuki or "-",
                     "dividend_per_share": stock.dividend_amount,
                     "row_total": tokutei_div_total,
-                    "current_price": current_price,
                     "price_diff": price_diff,
                     "price_diff_pct": price_diff_pct,
                 }
@@ -707,23 +719,69 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
     return render(request, "stocks/dividend_summary.html", context)
 
 
+HOLIDAYS = {
+    "2026-11-23",
+    "2026-12-31",
+    "2027-01-01",
+    "2027-01-11",
+    "2027-02-11",
+    "2027-02-23",
+    "2027-03-21",
+    "2027-03-22",
+    "2027-04-29",
+    "2027-05-03",
+    "2027-05-04",
+    "2027-05-05",
+    "2027-07-19",
+    "2027-08-11",
+    "2027-09-20",
+    "2027-09-23",
+    "2027-10-11",
+    "2027-11-03",
+    "2027-11-23",
+    "2027-12-31",
+}
+
+
+def _is_trading_day(d: datetime.date) -> bool:
+    if d.weekday() >= 5:  # 土・日
+        return False
+    if d.strftime("%Y-%m-%d") in HOLIDAYS:
+        return False
+    if Holiday.objects.filter(date=d).exists():
+        return False
+    return True
+
+
 def get_prev_close(stock, ref_date=None):
-    """対象日(ref_date)より前の直近営業日の終値を PriceHistory から取得"""
+    """
+    PriceHistory から比較対象の前日終値を取得する。
+    土日祝や引け後は、さらに1つ前(2番目)の終値を返す。
+    """
+    histories = list(
+        PriceHistory.objects.filter(
+            stock=stock,
+            close_price__isnull=False,
+        ).order_by(
+            "-date"
+        )[:2]
+    )
+
+    if not histories:
+        return None
+
+    latest_close = Decimal(str(histories[0].close_price))
+
     if ref_date is None:
         ref_date = timezone.localdate()
 
-    prev_history = (
-        PriceHistory.objects.filter(
-            stock=stock,
-            date__lt=ref_date,
-            close_price__isnull=False,
-        )
-        .order_by("-date")
-        .first()
-    )
-    if prev_history is None:
-        return None
-    return Decimal(str(prev_history.close_price))
+    # 土日祝や引け後は最新２つ目と比較する
+    if (not _is_trading_day(ref_date)) or histories[0].date == ref_date:
+        if len(histories) < 2:
+            return None
+        return Decimal(str(histories[1].close_price))
+
+    return latest_close
 
 
 def _get_safe_return_url(request: HttpRequest) -> str:
