@@ -4,30 +4,10 @@ from django.db import close_old_connections
 from django.utils import timezone
 from stocks.models import Stock, ScoreSetting
 from stocks.utils import refresh_stock_data, calculate_stock_score
+import os
 
 # 必要に応じて「YYYY-MM-DD」形式で追加・更新する祝日リスト
-HOLIDAYS = {
-    "2026-11-23",  # 勤労感謝の日
-    "2026-12-31",  # 年末休場目安
-    "2027-01-01",  # 元日（金）
-    "2027-01-11",  # 成人の日（月）
-    "2027-02-11",  # 建国記念の日（木）
-    "2027-02-23",  # 天皇誕生日（火）
-    "2027-03-21",  # 春分の日（日）
-    "2027-03-22",  # 振替休日（月）
-    "2027-04-29",  # 昭和の日（木）
-    "2027-05-03",  # 憲法記念日（月）
-    "2027-05-04",  # みどりの日（火）
-    "2027-05-05",  # こどもの日（水）
-    "2027-07-19",  # 海の日（月）
-    "2027-08-11",  # 山の日（水）
-    "2027-09-20",  # 敬老の日（月）
-    "2027-09-23",  # 秋分の日（木）
-    "2027-10-11",  # スポーツの日（月）
-    "2027-11-03",  # 文化の日（水）
-    "2027-11-23",  # 勤労感謝の日（火）
-    "2027-12-31",  # 東証年末休業日（金）
-}
+HOLIDAYS = os.environ.get("HOLIDAYS")
 
 
 class Command(BaseCommand):
@@ -97,8 +77,8 @@ class Command(BaseCommand):
         setting = ScoreSetting.get_solo()
 
         ok_cnt = 0
-        failed_stocks = []    # 失敗した Stock を保持
-        updated_stocks = []   # 更新・再計算できた Stock を保持
+        failed_stocks = []  # 失敗した Stock を保持
+        updated_stocks = []  # 更新・再計算できた Stock を保持
 
         mode_label = (
             "（--force 強制実行）" if force and (is_weekend or is_holiday) else ""

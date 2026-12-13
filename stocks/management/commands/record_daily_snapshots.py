@@ -6,33 +6,12 @@ from django.db import transaction
 from django.utils import timezone
 from stocks.models import DailyMarketSnapshot, PriceHistory, Stock
 from stocks.utils import calculate_indicators, fetch_yahoo_chart
+import os
 
 # 実行例
 # python manage.py record_daily_snapshots --date 2026-12-10
 
-# 必要に応じて「YYYY-MM-DD」形式で追加・更新する祝日リスト
-HOLIDAYS = {
-    "2026-11-23",  # 勤労感謝の日
-    "2026-12-31",  # 年末休場目安
-    "2027-01-01",  # 元日（金）
-    "2027-01-11",  # 成人の日（月）
-    "2027-02-11",  # 建国記念の日（木）
-    "2027-02-23",  # 天皇誕生日（火）
-    "2027-03-21",  # 春分の日（日）
-    "2027-03-22",  # 振替休日（月）
-    "2027-04-29",  # 昭和の日（木）
-    "2027-05-03",  # 憲法記念日（月）
-    "2027-05-04",  # みどりの日（火）
-    "2027-05-05",  # こどもの日（水）
-    "2027-07-19",  # 海の日（月）
-    "2027-08-11",  # 山の日（水）
-    "2027-09-20",  # 敬老の日（月）
-    "2027-09-23",  # 秋分の日（木）
-    "2027-10-11",  # スポーツの日（月）
-    "2027-11-03",  # 文化の日（水）
-    "2027-11-23",  # 勤労感謝の日（火）
-    "2027-12-31",  # 東証年末休業日（金）
-}
+HOLIDAYS = os.environ.get("HOLIDAYS")
 
 TOKUTEI_DEFS = [
     ("position_matsui", "avg_price_matsui"),
