@@ -1,11 +1,10 @@
-import time
 import datetime
 from decimal import Decimal, InvalidOperation
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 from stocks.models import DailyMarketSnapshot, PriceHistory, Stock
-from stocks.utils import calculate_indicators, fetch_yahoo_chart
+from stocks.utils import fetch_yahoo_chart
 import os
 
 # 実行例
@@ -72,30 +71,6 @@ def _fetch_benchmark_latest_close(symbol: str):
     return _to_decimal(latest_close)
 
 
-def _try_fetch_stock_chart(code: str):
-    """銘柄チャート取得。失敗時は None を返す"""
-    try:
-        res = fetch_yahoo_chart(code)
-    except Exception:
-        return None
-    if not res or not isinstance(res, (tuple, list)) or len(res) < 2:
-        return None
-    _, price_list = res[0], res[1]
-    if not price_list:
-        return None
-    return price_list
-
-
-def _save_price_history_and_indicators(stock: Stock, price_list):
-    for item in price_list[-75:]:
-        PriceHistory.objects.update_or_create(
-            stock=stock,
-            date=item["date"],
-            defaults={"close_price": item["close"]},
-        )
-    calculate_indicators(stock)
-
-
 class Command(BaseCommand):
     help = "日次の銘柄別ポジション履歴（PriceHistory）と市場・含み益スナップショット（DailyMarketSnapshot）を保存します"
 
@@ -148,39 +123,9 @@ class Command(BaseCommand):
         tokutei_pnl_sum = Decimal("0")
         has_nisa_pnl = False
         has_tokutei_pnl = False
-        failed_stocks = []
+        # failed_stocks = []
 
         with transaction.atomic():
-            # 1回目: 全銘柄の取得と保存（失敗した銘柄は記録）
-            for stock in stocks:
-                if not skip_fetch:
-                    price_list = _try_fetch_stock_chart(stock.code)
-                    if price_list:
-                        _save_price_history_and_indicators(stock, price_list)
-                    else:
-                        failed_stocks.append(stock)
-
-            # 最後にもう一度リトライ（失敗銘柄があった場合）
-            if not skip_fetch and failed_stocks:
-                self.stdout.write(
-                    f"チャート取得失敗 {len(failed_stocks)}件（{[s.code for s in failed_stocks]}）を再試行します..."
-                )
-                time.sleep(2)
-                still_failed = []
-                for stock in failed_stocks:
-                    price_list = _try_fetch_stock_chart(stock.code)
-                    if price_list:
-                        _save_price_history_and_indicators(stock, price_list)
-                        self.stdout.write(f"再試行成功: {stock.code}")
-                    else:
-                        still_failed.append(stock)
-                if still_failed:
-                    self.stdout.write(
-                        self.style.WARNING(
-                            f"再試行でも取得失敗した銘柄（直近履歴/現在値にフォールバック）: {[s.code for s in still_failed]}"
-                        )
-                    )
-
             # 対象日のポジション履歴と含み益の集計
             for stock in stocks:
                 day_history = PriceHistory.objects.filter(
