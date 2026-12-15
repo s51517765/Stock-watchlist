@@ -21,7 +21,7 @@ from .utils import (
 )
 from .forms import ScoreSettingForm
 from django.db.models import Q
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from django.urls import reverse
 from django.http import HttpRequest, HttpResponse, StreamingHttpResponse
 import csv
@@ -471,6 +471,8 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
     ]
     account_pnl_totals = {key: Decimal("0") for key, _, _, _ in account_defs}
     account_pnl_has_data = {key: False for key, _, _, _ in account_defs}
+    account_daily_diff = {key: Decimal("0") for key, _, _, _ in account_defs}
+    account_market_value = {key: Decimal("0") for key, _, _, _ in account_defs}
 
     for stock in stocks:
         months_list = _parse_kenri_months(stock.kenri_tsuki)
@@ -559,6 +561,10 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
             else None
         )
 
+        # account_badgeごとに、前日終値との比較（price_diff * 株数）を加算
+        # 株数 = nisa_shares or tokutei_shares
+        daily_diff = 0
+
         # NISA行を追加
         if nisa_shares > 0:
             nisa_pnl = (
@@ -596,6 +602,9 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
                     "price_diff_pct": price_diff_pct,
                 }
             )
+            daily_diff = price_diff * nisa_shares
+            account_daily_diff["nisa"] += daily_diff
+            account_market_value["nisa"] += nisa_shares * current_price
 
         # 特定行を追加
         if tokutei_shares > 0:
@@ -632,6 +641,14 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
                 }
             )
 
+            # label -> key変換 ("SBI"->"sbi")
+            label_to_key = {label: key for key, label, _, _ in account_defs}
+            key = label_to_key.get(account_badge)
+
+            daily_diff = price_diff * tokutei_shares
+            account_daily_diff[key] += daily_diff
+            account_market_value[key] += tokutei_shares * current_price
+
     month_labels = [f"{m}月" for m in range(1, 13)]
     monthly_total_list = [monthly_totals[m] for m in range(1, 13)]
     chart_values = [float(round(val, 2)) for val in monthly_total_list]
@@ -639,6 +656,7 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
     account_pnl_summary = []
     grand_total_pnl = Decimal("0")
     any_pnl_exists = False
+    grand_total_market_value = Decimal("0")
 
     for key, label, _, _ in account_defs:
         has_val = account_pnl_has_data[key]
@@ -656,14 +674,39 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
         else:
             status = "zero"
 
+        if account_daily_diff[key] is None:
+            pnl_daily_diff_status = None
+        elif account_daily_diff[key] > 0:
+            pnl_daily_diff_status = "plus"
+        elif account_daily_diff[key] < 0:
+            pnl_daily_diff_status = "minus"
+        else:
+            pnl_daily_diff_status = "zero"
+
+        print("account_daily_diff " + str(account_daily_diff[key]))
+        if account_market_value[key] == 0 or account_market_value[key] is None:
+            pnl_daily_diff_pct = 0
+        else:
+            pnl_daily_diff_pct = (
+                account_daily_diff[key] / account_market_value[key] * 100
+            )
+            pnl_daily_diff_pct = pnl_daily_diff_pct.quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            grand_total_market_value += account_market_value[key]
         account_pnl_summary.append(
             {
                 "key": key,
                 "label": label,
                 "pnl": val,
                 "status": status,
+                "pnl_daily_diff": account_daily_diff[key],
+                "pnl_daily_diff_pct": pnl_daily_diff_pct,
+                "pnl_daily_diff_status": pnl_daily_diff_status,
             }
         )
+
+    print(account_pnl_summary)
 
     if not any_pnl_exists:
         total_pnl_status = None
@@ -689,6 +732,18 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
         if selected_badge
         else stock_rows
     )
+    grand_total_daily_diff = 0
+    for i in account_daily_diff:
+        if i is not None:
+            grand_total_daily_diff += account_daily_diff[i]
+    grand_total_daily_diff_pct = grand_total_daily_diff / grand_total_market_value / 100
+
+    if grand_total_daily_diff_pct > 0:
+        grand_total_daily_diff_status = "plus"
+    elif grand_total_daily_diff_pct < 0:
+        grand_total_daily_diff_status = "minus"
+    else:
+        grand_total_daily_diff_status = "zero"
 
     context = {
         "month_labels": month_labels,
@@ -701,6 +756,9 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
         "chart_values_json": json.dumps(chart_values),
         "account_pnl_summary": account_pnl_summary,
         "grand_total_pnl": grand_total_pnl if any_pnl_exists else None,
+        "grand_total_daily_diff": grand_total_daily_diff,
+        "grand_total_daily_diff_pct": grand_total_daily_diff_pct,
+        "grand_total_daily_diff_status": grand_total_daily_diff_status,
         "total_pnl_status": total_pnl_status,
     }
 

@@ -123,7 +123,6 @@ class Command(BaseCommand):
         tokutei_pnl_sum = Decimal("0")
         has_nisa_pnl = False
         has_tokutei_pnl = False
-        # failed_stocks = []
 
         with transaction.atomic():
             # 対象日のポジション履歴と含み益の集計

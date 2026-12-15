@@ -118,6 +118,12 @@
                     {% if acc.pnl is not None %}
                         <span class="{% if acc.status == 'plus' %}pnl-plus{% elif acc.status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
                             {% if acc.pnl > 0 %}+{% endif %}{{ acc.pnl|floatformat:0|intcomma }}円
+                        </span><br>
+                        <span style="font-size: 12px;" class="{% if acc.pnl_daily_diff_status == 'plus' %}pnl-plus{% elif acc.pnl_daily_diff_status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
+                            前日比:{% if acc.pnl_daily_diff > 0 %}+{% endif %}{{ acc.pnl_daily_diff|floatformat:0|intcomma }}円 
+                        </span>
+                        <span style="font-size: 12px;" class="{% if acc.pnl_daily_diff_status == 'plus' %}pnl-plus{% elif acc.pnl_daily_diff_status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
+                            ({% if acc.pnl_daily_diff_pct > 0 %}+{% endif %}{{ acc.pnl_daily_diff_pct|floatformat:2|intcomma }}%)
                         </span>
                     {% else %}
                         <span style="color: #888;">-</span>
@@ -132,6 +138,12 @@
                     {% if grand_total_pnl is not None %}
                         <span class="{% if total_pnl_status == 'plus' %}pnl-plus{% elif total_pnl_status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
                             {% if grand_total_pnl > 0 %}+{% endif %}{{ grand_total_pnl|floatformat:0|intcomma }}円
+                        </span><br>
+                        <span style="font-size: 12px;" class="{% if grand_total_daily_diff_status == 'plus' %}pnl-plus{% elif grand_total_daily_diff_status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
+                            前日比:{% if grand_total_daily_diff > 0 %}+{% endif %}{{ grand_total_daily_diff|floatformat:0|intcomma }}円 
+                        </span>
+                        <span style="font-size: 12px;" class="{% if grand_total_daily_diff_status == 'plus' %}pnl-plus{% elif grand_total_daily_diff_status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
+                            ({% if grand_total_daily_diff_pct > 0 %}+{% endif %}{{ grand_total_daily_diff_pct|floatformat:2|intcomma }}%)
                         </span>
                     {% else %}
                         <span style="color: #888;">-</span>
