@@ -69,10 +69,11 @@
 <div class="controls">
     <div>最終更新(16:00)</div>
     <div class="btn-group">
-        <a href="{% url 'stock_create' %}" class="btn">[ ➕ 新規登録 ]</a>
-        <a href="{% url 'score_settings' %}" class="btn">[ ⚙️ 設定 ]</a>
-        <a href="{% url 'dividend_summary' %}" class="btn">[ 💰 ポジション・配当 ]</a>
-        <a href="{% url 'pnl_trend_chart' %}" class="btn">[ 📈 含み益推移 ]</a>
+        <a href="{% url 'stock_create' %}" class="btn">[➕新規登録 ]</a>
+        <a href="{% url 'snapshot_cumulative_edit' %}" class="btn">[✅確定利益入力 ]</a>
+        <a href="{% url 'dividend_summary' %}" class="btn">[💰ポジション・配当 ]</a>
+        <a href="{% url 'pnl_trend_chart' %}" class="btn">[📈含み益推移 ]</a>
+        <a href="{% url 'score_settings' %}" class="btn">[⚙️設定 ]</a>
         <a href="{% url 'stock_list_csv' %}?sort={{ current_sort }}&order={{ current_order }}{% if has_pos %}&has_pos={{ has_pos }}{% endif %}"
             class="btn" style="background: #198754;">
             [ 📄 CSV出力 ]

@@ -33,4 +33,9 @@ urlpatterns = [
     path("dividend-summary/", stock_views.dividend_summary, name="dividend_summary"),
     path("export/csv/", stock_views.stock_list_csv, name="stock_list_csv"),
     path("pnl_trend_chart/", stock_views.pnl_trend_chart, name="pnl_trend_chart"),
+    path(
+        "snapshots/cumulative/",
+        stock_views.snapshot_cumulative_edit,
+        name="snapshot_cumulative_edit",
+    ),
 ]

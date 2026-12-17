@@ -26,15 +26,6 @@ BENCHMARK_SYMBOLS = {
 }
 
 
-def _to_decimal(val):
-    if val is None or val == "":
-        return None
-    try:
-        return Decimal(str(val))
-    except (InvalidOperation, ValueError):
-        return None
-
-
 def _calc_tokutei_position(stock: Stock):
     total_shares = 0
     total_cost = Decimal("0")

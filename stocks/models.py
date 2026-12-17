@@ -214,6 +214,14 @@ class DailyMarketSnapshot(models.Model):
         verbose_name="トータル含み益",
     )
 
+    # 確定済み利益の累積
+    realized_pnl_total = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True
+    )
+    # 受取配当の累積
+    dividend_total = models.DecimalField(
+        max_digits=14, decimal_places=2, null=True, blank=True
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

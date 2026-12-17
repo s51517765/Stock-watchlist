@@ -277,3 +277,20 @@ def calculate_expected_dividend(
     net_rate = (100 - 20.315) / 100
     total = nisa_qty * dps + tokutei_qty * dps * Decimal(net_rate)
     return int(total.quantize(Decimal("1"), rounding=ROUND_HALF_DOWN))
+
+
+def _to_decimal(value: object) -> Decimal | None:
+    """各種値を Decimal に変換する。変換できない・空の場合は None を返す。"""
+    if value is None:
+        return None
+    if isinstance(value, Decimal):
+        return value
+
+    text = str(value).strip().replace(",", "")
+    if text == "":
+        return None
+
+    try:
+        return Decimal(text)
+    except (InvalidOperation, ValueError):
+        return None

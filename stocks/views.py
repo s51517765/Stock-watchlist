@@ -18,6 +18,7 @@ from .utils import (
     get_score_css_class,
     get_sigma_inline_style,
     calculate_expected_dividend,
+    _to_decimal,
 )
 from .forms import ScoreSettingForm
 from django.db.models import Q
@@ -142,13 +143,11 @@ def stock_create(request, key_id=None):
                 or None,
                 "position_other": _parse_int(request.POST.get("position_other"))
                 or None,
-                "avg_price_nisa": _parse_decimal(request.POST.get("avg_price_nisa")),
-                "avg_price_matsui": _parse_decimal(
-                    request.POST.get("avg_price_matsui")
-                ),
-                "avg_price_sbi": _parse_decimal(request.POST.get("avg_price_sbi")),
-                "avg_price_monex": _parse_decimal(request.POST.get("avg_price_monex")),
-                "avg_price_other": _parse_decimal(request.POST.get("avg_price_other")),
+                "avg_price_nisa": _to_decimal(request.POST.get("avg_price_nisa")),
+                "avg_price_matsui": _to_decimal(request.POST.get("avg_price_matsui")),
+                "avg_price_sbi": _to_decimal(request.POST.get("avg_price_sbi")),
+                "avg_price_monex": _to_decimal(request.POST.get("avg_price_monex")),
+                "avg_price_other": _to_decimal(request.POST.get("avg_price_other")),
                 "expected_dividend": expected_dividend,
                 "target_price": request.POST.get("target_price") or None,
                 "consecutive_dividend_increases": request.POST.get(
@@ -207,7 +206,7 @@ def stock_edit(request, code):
         )
 
         # ファンダ、配当
-        dividend_amount_raw = _parse_decimal(request.POST.get("dividend_amount"))
+        dividend_amount_raw = _to_decimal(request.POST.get("dividend_amount"))
         stock.dividend_amount = dividend_amount_raw if dividend_amount_raw else None
         stock.target_price = request.POST.get("target_price") or None
 
@@ -227,11 +226,11 @@ def stock_edit(request, code):
         stock.position_monex = _parse_int(request.POST.get("position_monex")) or None
         stock.position_other = _parse_int(request.POST.get("position_other")) or None
 
-        stock.avg_price_nisa = _parse_decimal(request.POST.get("avg_price_nisa"))
-        stock.avg_price_matsui = _parse_decimal(request.POST.get("avg_price_matsui"))
-        stock.avg_price_sbi = _parse_decimal(request.POST.get("avg_price_sbi"))
-        stock.avg_price_monex = _parse_decimal(request.POST.get("avg_price_monex"))
-        stock.avg_price_other = _parse_decimal(request.POST.get("avg_price_other"))
+        stock.avg_price_nisa = _to_decimal(request.POST.get("avg_price_nisa"))
+        stock.avg_price_matsui = _to_decimal(request.POST.get("avg_price_matsui"))
+        stock.avg_price_sbi = _to_decimal(request.POST.get("avg_price_sbi"))
+        stock.avg_price_monex = _to_decimal(request.POST.get("avg_price_monex"))
+        stock.avg_price_other = _to_decimal(request.POST.get("avg_price_other"))
 
         tokutei = (
             (stock.position_matsui or 0)
@@ -353,15 +352,6 @@ def _parse_int(value: str | None) -> int:
         return int(value)
     except ValueError:
         return 0
-
-
-def _parse_decimal(value: str | None) -> Decimal | None:
-    if value is None or str(value).strip() == "":
-        return None
-    try:
-        return Decimal(str(value).strip())
-    except InvalidOperation:
-        return None
 
 
 def _get_total_shares_from_post(post_data) -> int:
@@ -1129,3 +1119,147 @@ def pnl_trend_chart(request: HttpRequest) -> HttpResponse:
             "snapshot_count": len(snapshots),
         },
     )
+
+
+def _get_base_cumulative_values(target_date: datetime.date):
+    """target_date 時点の基準累積値（当日値優先、なければ直近過去データ）を返す"""
+    current_snap = DailyMarketSnapshot.objects.filter(date=target_date).first()
+    prev_snap = (
+        DailyMarketSnapshot.objects.filter(date__lt=target_date)
+        .exclude(realized_pnl_total__isnull=True, dividend_total__isnull=True)
+        .order_by("-date")
+        .first()
+    )
+
+    base_realized = (
+        current_snap.realized_pnl_total
+        if current_snap and current_snap.realized_pnl_total is not None
+        else (
+            prev_snap.realized_pnl_total
+            if prev_snap and prev_snap.realized_pnl_total is not None
+            else Decimal("0")
+        )
+    )
+    base_dividend = (
+        current_snap.dividend_total
+        if current_snap and current_snap.dividend_total is not None
+        else (
+            prev_snap.dividend_total
+            if prev_snap and prev_snap.dividend_total is not None
+            else Decimal("0")
+        )
+    )
+    return current_snap, base_realized, base_dividend
+
+
+def _round_yen(val: Decimal | None) -> Decimal | None:
+    if val is None:
+        return None
+    return val.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
+
+@login_required
+def snapshot_cumulative_edit(request: HttpRequest) -> HttpResponse:
+    """確定済み利益・受取配当の累積入力画面"""
+    try:
+        date_str = (request.GET.get("date") or request.POST.get("date") or "").strip()
+        target_date = (
+            datetime.date.fromisoformat(date_str) if date_str else timezone.localdate()
+        )
+    except ValueError:
+        target_date = timezone.localdate()
+
+    current_snap, base_realized, base_dividend = _get_base_cumulative_values(
+        target_date
+    )
+    mode = request.POST.get("mode", "diff") if request.method == "POST" else "diff"
+
+    if request.method == "POST":
+        if mode == "direct":
+            new_realized = _to_decimal(request.POST.get("realized_direct"))
+            new_dividend = _to_decimal(request.POST.get("dividend_direct"))
+            if new_realized is None:
+                new_realized = base_realized
+            if new_dividend is None:
+                new_dividend = base_dividend
+        else:
+            realized_diff = _to_decimal(request.POST.get("realized_diff")) or Decimal(
+                "0"
+            )
+            dividend_diff = _to_decimal(request.POST.get("dividend_diff")) or Decimal(
+                "0"
+            )
+            new_realized = base_realized + realized_diff
+            new_dividend = base_dividend + dividend_diff
+
+        new_realized = _round_yen(new_realized)
+        new_dividend = _round_yen(new_dividend)
+
+        snap, _ = DailyMarketSnapshot.objects.get_or_create(date=target_date)
+        snap.realized_pnl_total = new_realized
+        snap.dividend_total = new_dividend
+        snap.save(update_fields=["realized_pnl_total", "dividend_total"])
+
+        messages.success(
+            request,
+            f"{target_date} の累積値（確定損益: {new_realized} / 受取配当: {new_dividend}）を保存しました。",
+        )
+        return redirect(f"{request.path}?date={target_date.isoformat()}")
+
+    raw_recent = list(DailyMarketSnapshot.objects.order_by("-date")[:10])
+    # 古い日付順に並べて前日（直前レコード）との差分を計算
+    chronological = list(reversed(raw_recent))
+
+    prev_realized = None
+    prev_dividend = None
+    diff_by_id = {}
+
+    for snap in chronological:
+        cur_r = _round_yen(snap.realized_pnl_total)
+        cur_d = _round_yen(snap.dividend_total)
+
+        r_diff = (
+            (cur_r - prev_realized)
+            if (cur_r is not None and prev_realized is not None)
+            else None
+        )
+        d_diff = (
+            (cur_d - prev_dividend)
+            if (cur_d is not None and prev_dividend is not None)
+            else None
+        )
+
+        diff_by_id[snap.id] = {
+            "realized": cur_r,
+            "dividend": cur_d,
+            "realized_diff": r_diff,
+            "dividend_diff": d_diff,
+        }
+
+        if cur_r is not None:
+            prev_realized = cur_r
+        if cur_d is not None:
+            prev_dividend = cur_d
+
+    recent_rows = []
+    for snap in raw_recent:
+        d = diff_by_id[snap.id]
+        recent_rows.append(
+            {
+                "date": snap.date,
+                "realized_total": d["realized"],
+                "realized_diff": d["realized_diff"],
+                "dividend_total": d["dividend"],
+                "dividend_diff": d["dividend_diff"],
+            }
+        )
+
+    context = {
+        "target_date": target_date,
+        "base_realized": _round_yen(base_realized),
+        "base_dividend": _round_yen(base_dividend),
+        "mode": mode,
+        "current_snap": current_snap,
+        "recent_rows": recent_rows,
+    }
+    return render(request, "stocks/snapshot_cumulative_form.html", context)

@@ -1,0 +1,560 @@
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>累積値入力（確定損益・受取配当）</title>
+  <style>
+    :root {
+      --bg-page: #f4f5f7;
+      --bg-card: #ffffff;
+      --bg-subtle: #f9fafb;
+      --border: #e5e7eb;
+      --text-main: #111827;
+      --text-muted: #6b7280;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --plus: #1d4ed8;
+      --minus: #dc2626;
+      --success-bg: #eff6ff;
+      --success-border: #bfdbfe;
+      --success-text: #1e40af;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px 24px 40px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      font-size: 14px;
+      color: var(--text-main);
+      background-color: var(--bg-page);
+      line-height: 1.5;
+    }
+
+    .page-container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    /* ヘッダー */
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .back-link {
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .back-link:hover {
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    /* セクションカード */
+    .section-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
+    }
+
+    .section-title {
+      margin: 0 0 14px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    /* メッセージ */
+    .messages {
+      list-style: none;
+      margin: 0 0 16px;
+      padding: 0;
+    }
+
+    .messages li {
+      background: var(--success-bg);
+      border: 1px solid var(--success-border);
+      color: var(--success-text);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    /* フォーム */
+    .form-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .form-label {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text-main);
+    }
+
+    input[type="date"],
+    input[type="text"] {
+      padding: 7px 10px;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 14px;
+      color: var(--text-main);
+      background: #ffffff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="date"]:focus,
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    input[type="text"] {
+      width: 170px;
+      text-align: right;
+    }
+
+    .mode-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .mode-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .mode-option input[type="radio"] {
+      margin: 0;
+      accent-color: var(--accent);
+    }
+
+    .input-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .sub-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      padding: 14px 16px;
+    }
+
+    .sub-card-title {
+      margin: 0 0 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .current-val-box {
+      margin-bottom: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .current-val-amount {
+      display: block;
+      margin-top: 2px;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--plus);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .field-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .field-line label {
+      font-size: 13px;
+      color: var(--text-main);
+    }
+
+    .calc-preview {
+      margin: 0;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+      font-size: 13px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .calc-preview strong {
+      color: var(--text-main);
+      font-size: 14px;
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: #ffffff;
+      border: none;
+      border-radius: 7px;
+      padding: 9px 20px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+
+    /* テーブル（縦線あり・等幅数字） */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    table.data-table th,
+    table.data-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    table.data-table th:last-child,
+    table.data-table td:last-child {
+      border-right: none;
+    }
+
+    table.data-table th {
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    table.data-table td.num,
+    table.data-table th.num {
+      text-align: right;
+    }
+
+    table.data-table tbody tr:hover {
+      background: var(--bg-subtle);
+    }
+
+    table.data-table a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    table.data-table a:hover {
+      text-decoration: underline;
+    }
+
+    .diff-plus {
+      color: var(--plus);
+      font-weight: 600;
+    }
+
+    .diff-minus {
+      color: var(--minus);
+      font-weight: 600;
+    }
+
+    .diff-zero {
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="page-container">
+    <header class="page-header">
+      <h1 class="page-title">確定済み利益・受取配当の累積入力</h1>
+      <a class="back-link" href="{% url 'stock_list' %}">← 銘柄一覧へ戻る</a>
+    </header>
+
+    {% if messages %}
+      <ul class="messages">
+        {% for message in messages %}
+          <li>{{ message }}</li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+
+    <section class="section-card">
+      <form method="post" id="cumulative-form">
+        {% csrf_token %}
+
+        <div class="form-row">
+          <label class="form-label" for="post-date">登録対象日：</label>
+          <input id="post-date" type="date" name="date" value="{{ target_date|date:'Y-m-d' }}" required>
+        </div>
+
+        <div class="mode-group" role="group" aria-label="入力モード">
+          <label class="mode-option">
+            <input type="radio" name="mode" value="diff" {% if mode != "direct" %}checked{% endif %}>
+            現在値から差分を入力して計算
+          </label>
+          <label class="mode-option">
+            <input type="radio" name="mode" value="direct" {% if mode == "direct" %}checked{% endif %}>
+            トータルを直接変更
+          </label>
+        </div>
+
+        <!-- 差分計算モード -->
+        <div id="diff-section">
+          <div class="input-grid">
+            <div class="sub-card">
+              <h2 class="sub-card-title">確定済み利益（差分入力）</h2>
+              <div class="current-val-box">
+                現在累積
+                <span class="current-val-amount"><span id="base-realized">{{ base_realized|floatformat:0|intcomma }}</span> 円</span>
+              </div>
+              <div class="field-line">
+                <label for="realized-diff">今回差分（円）</label>
+                <input id="realized-diff" type="text" inputmode="numeric" name="realized_diff" value="0">
+              </div>
+              <p class="calc-preview">
+                計算後トータル：<strong><span id="calc-realized">{{ base_realized|floatformat:0|intcomma }}</span> 円</strong>
+              </p>
+            </div>
+
+            <div class="sub-card">
+              <h2 class="sub-card-title">受取配当（差分入力）</h2>
+              <div class="current-val-box">
+                現在累積
+                <span class="current-val-amount"><span id="base-dividend">{{ base_dividend|floatformat:0|intcomma }}</span> 円</span>
+              </div>
+              <div class="field-line">
+                <label for="dividend-diff">今回差分（円）</label>
+                <input id="dividend-diff" type="text" inputmode="numeric" name="dividend_diff" value="0">
+              </div>
+              <p class="calc-preview">
+                計算後トータル：<strong><span id="calc-dividend">{{ base_dividend|floatformat:0|intcomma }}</span> 円</strong>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 直接入力モード -->
+        <div id="direct-section" style="display: none;">
+          <div class="input-grid">
+            <div class="sub-card">
+              <h2 class="sub-card-title">確定済み利益（直接入力）</h2>
+              <div class="current-val-box">
+                現在累積
+                <span class="current-val-amount"><span>{{ base_realized|floatformat:0|intcomma }}</span> 円</span>
+              </div>
+              <div class="field-line">
+                <label for="realized-direct">変更後累積（円）</label>
+                <input id="realized-direct" type="text" inputmode="numeric" name="realized_direct" value="{{ base_realized|floatformat:0|intcomma }}">
+              </div>
+            </div>
+
+            <div class="sub-card">
+              <h2 class="sub-card-title">受取配当（直接入力）</h2>
+              <div class="current-val-box">
+                現在累積
+                <span class="current-val-amount"><span>{{ base_dividend|floatformat:0|intcomma }}</span> 円</span>
+              </div>
+              <div class="field-line">
+                <label for="dividend-direct">変更後累積（円）</label>
+                <input id="dividend-direct" type="text" inputmode="numeric" name="dividend_direct" value="{{ base_dividend|floatformat:0|intcomma }}">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary">保存する</button>
+      </form>
+    </section>
+
+    <section class="section-card">
+      <h2 class="section-title">直近スナップショット一覧</h2>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>日付</th>
+              <th class="num">確定済み利益（累積）</th>
+              <th class="num">確定済み利益（差分）</th>
+              <th class="num">受取配当（累積）</th>
+              <th class="num">受取配当（差分）</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in recent_rows %}
+              <tr>
+                <td><a href="?date={{ row.date|date:'Y-m-d' }}">{{ row.date|date:'Y-m-d' }}</a></td>
+                <td class="num">
+                  {% if row.realized_total is not None %}{{ row.realized_total|floatformat:0|intcomma }}円{% else %}-{% endif %}
+                </td>
+                <td class="num">
+                  {% if row.realized_diff is not None %}
+                    {% if row.realized_diff > 0 %}
+                      <span class="diff-plus">+{{ row.realized_diff|floatformat:0|intcomma }}円</span>
+                    {% elif row.realized_diff < 0 %}
+                      <span class="diff-minus">{{ row.realized_diff|floatformat:0|intcomma }}円</span>
+                    {% else %}
+                      <span class="diff-zero">0円</span>
+                    {% endif %}
+                  {% else %}-{% endif %}
+                </td>
+                <td class="num">
+                  {% if row.dividend_total is not None %}{{ row.dividend_total|floatformat:0|intcomma }}円{% else %}-{% endif %}
+                </td>
+                <td class="num">
+                  {% if row.dividend_diff is not None %}
+                    {% if row.dividend_diff > 0 %}
+                      <span class="diff-plus">+{{ row.dividend_diff|floatformat:0|intcomma }}円</span>
+                    {% elif row.dividend_diff < 0 %}
+                      <span class="diff-minus">{{ row.dividend_diff|floatformat:0|intcomma }}円</span>
+                    {% else %}
+                      <span class="diff-zero">0円</span>
+                    {% endif %}
+                  {% else %}-{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function parseYenNumber(text) {
+      if (!text) return 0;
+      const cleaned = String(text).replace(/,/g, "").trim();
+      if (cleaned === "" || cleaned === "-") return 0;
+      const num = Number(cleaned);
+      return Number.isFinite(num) ? Math.round(num) : 0;
+    }
+
+    function formatYenNumber(num) {
+      return Math.round(num).toLocaleString("ja-JP");
+    }
+
+    function formatInputWithCommas(inputEl) {
+      const raw = inputEl.value.replace(/[^\d-]/g, "");
+      if (raw === "" || raw === "-") {
+        inputEl.value = raw;
+        return;
+      }
+      const num = Number(raw);
+      if (Number.isFinite(num)) {
+        inputEl.value = formatYenNumber(num);
+      }
+    }
+
+    const postDateInput = document.getElementById("post-date");
+    const modeRadios = document.querySelectorAll('input[name="mode"]');
+    const diffSection = document.getElementById("diff-section");
+    const directSection = document.getElementById("direct-section");
+
+    const baseRealized = parseYenNumber(document.getElementById("base-realized").textContent);
+    const baseDividend = parseYenNumber(document.getElementById("base-dividend").textContent);
+
+    const realizedDiffInput = document.getElementById("realized-diff");
+    const dividendDiffInput = document.getElementById("dividend-diff");
+    const realizedDirectInput = document.getElementById("realized-direct");
+    const dividendDirectInput = document.getElementById("dividend-direct");
+
+    const calcRealizedEl = document.getElementById("calc-realized");
+    const calcDividendEl = document.getElementById("calc-dividend");
+
+    function reloadWithDate(newDate) {
+      if (!newDate) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set("date", newDate);
+      window.location.href = url.toString();
+    }
+
+    if (postDateInput) {
+      postDateInput.addEventListener("change", () => reloadWithDate(postDateInput.value));
+    }
+
+    function updateModeView() {
+      const selected = document.querySelector('input[name="mode"]:checked').value;
+      if (selected === "direct") {
+        diffSection.style.display = "none";
+        directSection.style.display = "block";
+      } else {
+        diffSection.style.display = "block";
+        directSection.style.display = "none";
+      }
+    }
+
+    function updateCalculatedTotals() {
+      const rDiff = parseYenNumber(realizedDiffInput.value);
+      const dDiff = parseYenNumber(dividendDiffInput.value);
+      calcRealizedEl.textContent = formatYenNumber(baseRealized + rDiff);
+      calcDividendEl.textContent = formatYenNumber(baseDividend + dDiff);
+    }
+
+    modeRadios.forEach((r) => r.addEventListener("change", updateModeView));
+
+    [realizedDiffInput, dividendDiffInput].forEach((el) => {
+      if (!el) return;
+      formatInputWithCommas(el);
+      el.addEventListener("input", updateCalculatedTotals);
+      el.addEventListener("blur", () => {
+        formatInputWithCommas(el);
+        updateCalculatedTotals();
+      });
+    });
+
+    [realizedDirectInput, dividendDirectInput].forEach((el) => {
+      if (!el) return;
+      formatInputWithCommas(el);
+      el.addEventListener("blur", () => formatInputWithCommas(el));
+    });
+
+    updateModeView();
+    updateCalculatedTotals();
+  </script>
+</body>
+</html>
