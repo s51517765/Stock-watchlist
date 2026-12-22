@@ -673,7 +673,6 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
         else:
             pnl_daily_diff_status = "zero"
 
-        print("account_daily_diff " + str(account_daily_diff[key]))
         if account_market_value[key] == 0 or account_market_value[key] is None:
             pnl_daily_diff_pct = 0
         else:
@@ -696,8 +695,6 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
                 "pnl_daily_diff_status": pnl_daily_diff_status,
             }
         )
-
-    print(account_pnl_summary)
 
     if not any_pnl_exists:
         total_pnl_status = None
