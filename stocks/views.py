@@ -690,6 +690,7 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
                 "label": label,
                 "pnl": val,
                 "status": status,
+                "value": account_market_value[key],
                 "pnl_daily_diff": account_daily_diff[key],
                 "pnl_daily_diff_pct": pnl_daily_diff_pct,
                 "pnl_daily_diff_status": pnl_daily_diff_status,
@@ -750,6 +751,7 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
         "grand_total_daily_diff_pct": grand_total_daily_diff_pct,
         "grand_total_daily_diff_status": grand_total_daily_diff_status,
         "total_pnl_status": total_pnl_status,
+        "grand_total_market_value": grand_total_market_value,
     }
 
     return render(request, "stocks/dividend_summary.html", context)
@@ -1146,9 +1148,7 @@ def pnl_trend_chart(request: HttpRequest) -> HttpResponse:
         dividend_total_list.append(float(round(prev_dividend, 0)))
 
         nikkei_list.append(_dec_to_float(snap.nikkei_225))
-        topix_list.append(
-            _dec_to_float(snap.topix) if snap.topix is not None else None
-        )
+        topix_list.append(_dec_to_float(snap.topix) if snap.topix is not None else None)
         djia_list.append(_dec_to_float(snap.djia))
 
     chart_data = {
