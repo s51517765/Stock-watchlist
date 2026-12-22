@@ -1097,28 +1097,78 @@ def _dec_to_float(val):
 
 @login_required
 def pnl_trend_chart(request: HttpRequest) -> HttpResponse:
-    """含み益・ベンチマーク推移の折れ線グラフページ"""
+    """含み益・確定損益・配当・ベンチマーク推移の折れ線グラフページ"""
     snapshots = list(DailyMarketSnapshot.objects.all().order_by("date"))
 
-    labels = [s.date.strftime("%Y/%m/%d") for s in snapshots]
-    chart_payload = {
+    labels = []
+    total_pnl_list = []
+    nisa_pnl_list = []
+    tokutei_pnl_list = []
+    realized_total_list = []
+    dividend_total_list = []
+    pnl_values_list = []
+    nikkei_list = []
+    topix_list = []
+    djia_list = []
+
+    prev_realized = Decimal("0")
+    prev_dividend = Decimal("0")
+
+    for snap in snapshots:
+        labels.append(snap.date.strftime("%Y/%m/%d"))
+
+        if snap.realized_pnl_total is not None:
+            prev_realized = snap.realized_pnl_total
+        if snap.dividend_total is not None:
+            prev_dividend = snap.dividend_total
+
+        unrealized = snap.total_pnl
+        realized = prev_realized
+
+        # 含み益 + 確定済み利益（両方 None の日は None にして欠損扱い）
+        if unrealized is None and snap.realized_pnl_total is None:
+            combined = None
+        else:
+            u_val = unrealized if unrealized is not None else Decimal("0")
+            combined = float(round(u_val + realized, 0))
+
+        pnl_values_list.append(combined)
+        total_pnl_list.append(
+            float(round(unrealized, 0)) if unrealized is not None else None
+        )
+        nisa_pnl_list.append(
+            float(round(snap.nisa_pnl, 0)) if snap.nisa_pnl is not None else None
+        )
+        tokutei_pnl_list.append(
+            float(round(snap.tokutei_pnl, 0)) if snap.tokutei_pnl is not None else None
+        )
+        realized_total_list.append(float(round(realized, 0)))
+        dividend_total_list.append(float(round(prev_dividend, 0)))
+
+        nikkei_list.append(_dec_to_float(snap.nikkei_225))
+        topix_list.append(
+            _dec_to_float(snap.topix) if snap.topix is not None else None
+        )
+        djia_list.append(_dec_to_float(snap.djia))
+
+    chart_data = {
         "labels": labels,
-        "total_pnl": [_dec_to_float(s.total_pnl) for s in snapshots],
-        "nisa_pnl": [_dec_to_float(s.nisa_pnl) for s in snapshots],
-        "tokutei_pnl": [_dec_to_float(s.tokutei_pnl) for s in snapshots],
-        "nikkei_225": [_dec_to_float(s.nikkei_225) for s in snapshots],
-        "topix": [_dec_to_float(s.topix) for s in snapshots],
-        "djia": [_dec_to_float(s.djia) for s in snapshots],
+        "pnlValues": pnl_values_list,
+        "total_pnl": total_pnl_list,
+        "nisa_pnl": nisa_pnl_list,
+        "tokutei_pnl": tokutei_pnl_list,
+        "realized_pnl_total": realized_total_list,
+        "dividend_total": dividend_total_list,
+        "nikkei_225": nikkei_list,
+        "topix": topix_list,
+        "djia": djia_list,
     }
 
-    return render(
-        request,
-        "stocks/pnl_trend_chart.html",
-        {
-            "chart_data_json": json.dumps(chart_payload, ensure_ascii=False),
-            "snapshot_count": len(snapshots),
-        },
-    )
+    context = {
+        "snapshot_count": len(snapshots),
+        "chart_data_json": json.dumps(chart_data, ensure_ascii=False),
+    }
+    return render(request, "stocks/pnl_trend_chart.html", context)
 
 
 def _get_base_cumulative_values(target_date: datetime.date):

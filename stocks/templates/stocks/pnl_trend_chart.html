@@ -137,36 +137,51 @@
                 <span class="group-label">[右軸: 含み益]</span>
                 <label class="toggle-item">
                     <input type="checkbox" class="series-toggle" data-index="0" checked>
-                    <span class="swatch" style="background: #0d6efd;"></span>
-                    トータル含み益
+                    <span class="swatch" style="background: #fd7e14;"></span>
+                    含み益+確定益
                 </label>
                 <label class="toggle-item">
-                    <input type="checkbox" class="series-toggle" data-index="1">
-                    <span class="swatch" style="background: #198754;"></span>
-                    NISA含み益
+                    <input type="checkbox" class="series-toggle" data-index="1" checked>
+                    <span class="swatch" style="background: #fdbd0d;"></span>
+                    含み益
                 </label>
                 <label class="toggle-item">
                     <input type="checkbox" class="series-toggle" data-index="2">
-                    <span class="swatch" style="background: #fd7e14;"></span>
+                    <span class="swatch" style="background: #FF0000;"></span>
+                    NISA含み益
+                </label>
+                <label class="toggle-item">
+                    <input type="checkbox" class="series-toggle" data-index="3">
+                    <span class="swatch" style="background: #198754;"></span>
                     特定含み益
+                </label>
+                <label class="toggle-item">
+                    <input type="checkbox" class="series-toggle" data-index="4">
+                    <span class="swatch" style="background: #14fd33;"></span>
+                    累計確定益
+                </label>
+                <label class="toggle-item">
+                    <input type="checkbox" class="series-toggle" data-index="5">
+                    <span class="swatch" style="background: #00FFFF;"></span>
+                    累計配当
                 </label>
             </div>
 
             <div class="series-group">
                 <span class="group-label">[左軸: ベンチマーク]</span>
                 <label class="toggle-item">
-                    <input type="checkbox" class="series-toggle" data-index="3" checked>
-                    <span class="swatch" style="background: #dc3545;"></span>
+                    <input type="checkbox" class="series-toggle" data-index="6" checked>
+                    <span class="swatch" style="background: #88a8ff;"></span>
                     日経平均
                 </label>
                 <label class="toggle-item">
-                    <input type="checkbox" class="series-toggle" data-index="4">
-                    <span class="swatch" style="background: #6f42c1;"></span>
+                    <input type="checkbox" class="series-toggle" data-index="7" checked>
+                    <span class="swatch" style="background: #FF00FF;"></span>
                     TOPIX (×10換算)
                 </label>
                 <label class="toggle-item">
-                    <input type="checkbox" class="series-toggle" data-index="5">
-                    <span class="swatch" style="background: #0dcaf0;"></span>
+                    <input type="checkbox" class="series-toggle" data-index="8">
+                    <span class="swatch" style="background: #8800FF;"></span>
                     NYダウ
                 </label>
             </div>
@@ -191,11 +206,22 @@
 
         const datasets = [
             {
-                label: "トータル含み益",
+                label: "含み益+確定益",
+                data: rawData.pnlValues,
+                yAxisID: "yRight",
+                borderColor: "#fd7e14",
+                backgroundColor: "#fd7e14",
+                borderWidth: 2.5,
+                pointRadius: 2,
+                spanGaps: true,
+                hidden: false
+            },
+            {
+                label: "含み益",
                 data: rawData.total_pnl,
                 yAxisID: "yRight",
-                borderColor: "#0d6efd",
-                backgroundColor: "#0d6efd",
+                borderColor: "#fdbd0d",
+                backgroundColor: "#fdbd0d",
                 borderWidth: 2.5,
                 pointRadius: 2,
                 spanGaps: true,
@@ -205,8 +231,8 @@
                 label: "NISA含み益",
                 data: rawData.nisa_pnl,
                 yAxisID: "yRight",
-                borderColor: "#198754",
-                backgroundColor: "#198754",
+                borderColor: "#FF0000",
+                backgroundColor: "#FF0000",
                 borderWidth: 2,
                 pointRadius: 2,
                 spanGaps: true,
@@ -216,8 +242,30 @@
                 label: "特定含み益",
                 data: rawData.tokutei_pnl,
                 yAxisID: "yRight",
-                borderColor: "#fd7e14",
-                backgroundColor: "#fd7e14",
+                borderColor: "#198754",
+                backgroundColor: "#198754",
+                borderWidth: 2,
+                pointRadius: 2,
+                spanGaps: true,
+                hidden: true
+            },
+            {
+                label: "累計確定益",
+                data: rawData.realized_pnl_total,
+                yAxisID: "yRight",
+                borderColor: "#14fd33",
+                backgroundColor: "#14fd33",
+                borderWidth: 2,
+                pointRadius: 2,
+                spanGaps: true,
+                hidden: true
+            },
+            {
+                label: "累計配当",
+                data: rawData.dividend_total,
+                yAxisID: "yRight",
+                borderColor: "#00FFFF",
+                backgroundColor: "#00FFFF",
                 borderWidth: 2,
                 pointRadius: 2,
                 spanGaps: true,
@@ -227,8 +275,8 @@
                 label: "日経平均",
                 data: rawData.nikkei_225,
                 yAxisID: "yLeft",
-                borderColor: "#dc3545",
-                backgroundColor: "#dc3545",
+                borderColor: "#88a8ff",
+                backgroundColor: "#88a8ff",
                 borderWidth: 2,
                 borderDash: [5, 3],
                 pointRadius: 1.5,
@@ -239,20 +287,20 @@
                 label: "TOPIX (×10換算)",
                 data: rawData.topix,
                 yAxisID: "yLeft",
-                borderColor: "#6f42c1",
-                backgroundColor: "#6f42c1",
+                borderColor: "#FF00FF",
+                backgroundColor: "#FF00FF",
                 borderWidth: 2,
                 borderDash: [5, 3],
                 pointRadius: 1.5,
                 spanGaps: true,
-                hidden: true
+                hidden: false
             },
             {
                 label: "NYダウ",
                 data: rawData.djia,
                 yAxisID: "yLeft",
-                borderColor: "#0dcaf0",
-                backgroundColor: "#0dcaf0",
+                borderColor: "#8800FF",
+                backgroundColor: "#8800FF",
                 borderWidth: 2,
                 borderDash: [5, 3],
                 pointRadius: 1.5,

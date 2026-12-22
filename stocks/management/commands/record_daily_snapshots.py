@@ -4,7 +4,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 from stocks.models import DailyMarketSnapshot, PriceHistory, Stock
-from stocks.utils import fetch_yahoo_chart
+from stocks.utils import fetch_yahoo_chart, to_decimal
 import os
 
 # 実行例
