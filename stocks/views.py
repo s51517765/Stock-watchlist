@@ -590,6 +590,7 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
                     "row_total": nisa_div_total,
                     "price_diff": price_diff,
                     "price_diff_pct": price_diff_pct,
+                    "yuutai": stock.yuutai or False,
                 }
             )
             daily_diff = price_diff * nisa_shares
@@ -628,6 +629,7 @@ def dividend_summary(request: HttpRequest) -> HttpResponse:
                     "row_total": tokutei_div_total,
                     "price_diff": price_diff,
                     "price_diff_pct": price_diff_pct,
+                    "yuutai": stock.yuutai or False,
                 }
             )
 

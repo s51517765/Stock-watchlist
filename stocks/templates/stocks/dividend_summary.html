@@ -14,7 +14,7 @@
         .card h2 { font-size: 16px; margin: 0 0 12px 0; }
         .chart-wrap { position: relative; height: 280px; width: 100%; }
         .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-        table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; background: #fff; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; background: #fff; font-variant-numeric: tabular-nums; }
         th, td { border: 1px solid #dee2e6; padding: 8px 10px; }
         th { background: #f8f9fa; text-align: center; white-space: nowrap; }
         td.num { text-align: right; white-space: nowrap; }
@@ -24,7 +24,7 @@
         .pnl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
         .pnl-item { border: 1px solid #e9ecef; border-radius: 6px; padding: 12px; background: #fafafa; }
         .pnl-item-label { font-size: 12px; color: #666; margin-bottom: 4px; }
-        .pnl-item-val { font-size: 16px; }
+        .pnl-item-val { font-size: 16px; font-variant-numeric: tabular-nums; }
         .pnl-plus { color: #0d6efd; font-weight: bold; }
         .pnl-minus { color: #dc3545; font-weight: bold; }
         .pnl-zero { color: #333333; font-weight: bold; }
@@ -36,6 +36,7 @@
         .filter-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
         .filter-btn { padding: 5px 12px; border: 1px solid #ced4da; border-radius: 4px; background: #fff; color: #333; text-decoration: none; font-size: 12px; }
         .filter-btn.active { background: #0d6efd; border-color: #0d6efd; color: #fff; font-weight: bold; }
+        .filter-select { padding: 4px 8px; border: 1px solid #ced4da; border-radius: 4px; background: #fff; color: #333; font-size: 12px; cursor: pointer; }
 
         /* 選択行のハイライト */
         tbody tr { cursor: pointer; }
@@ -116,14 +117,14 @@
                 <div class="pnl-item-label">{{ acc.label }}</div>
                 <div class="pnl-item-val">
                     {% if acc.pnl is not None %}
-                    <span class="pnl-zero">
+                        <span class="pnl-zero">
                             時価: {{ acc.value|floatformat:0|intcomma }}円
                         </span><br>
                         <span class="{% if acc.status == 'plus' %}pnl-plus{% elif acc.status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
                             {% if acc.pnl > 0 %}+{% endif %}{{ acc.pnl|floatformat:0|intcomma }}円
                         </span><br>
                         <span style="font-size: 12px;" class="{% if acc.pnl_daily_diff_status == 'plus' %}pnl-plus{% elif acc.pnl_daily_diff_status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
-                            前日比: {% if acc.pnl_daily_diff > 0 %}+{% endif %}{{ acc.pnl_daily_diff|floatformat:0|intcomma }}円 
+                            前日比: {% if acc.pnl_daily_diff > 0 %}+{% endif %}{{ acc.pnl_daily_diff|floatformat:0|intcomma }}円
                         </span>
                         <span style="font-size: 12px;" class="{% if acc.pnl_daily_diff_status == 'plus' %}pnl-plus{% elif acc.pnl_daily_diff_status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
                             ({% if acc.pnl_daily_diff_pct > 0 %}+{% endif %}{{ acc.pnl_daily_diff_pct|floatformat:2|intcomma }}%)
@@ -139,14 +140,14 @@
                 <div class="pnl-item-label">全口座 合計含み益</div>
                 <div class="pnl-item-val">
                     <span class="pnl-zero">
-                            時価: {{ grand_total_market_value|floatformat:0|intcomma }}円
-                        </span><br>
+                        時価: {{ grand_total_market_value|floatformat:0|intcomma }}円
+                    </span><br>
                     {% if grand_total_pnl is not None %}
                         <span class="{% if total_pnl_status == 'plus' %}pnl-plus{% elif total_pnl_status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
                             {% if grand_total_pnl > 0 %}+{% endif %}{{ grand_total_pnl|floatformat:0|intcomma }}円
                         </span><br>
                         <span style="font-size: 12px;" class="{% if grand_total_daily_diff_status == 'plus' %}pnl-plus{% elif grand_total_daily_diff_status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
-                            前日比: {% if grand_total_daily_diff > 0 %}+{% endif %}{{ grand_total_daily_diff|floatformat:0|intcomma }}円 
+                            前日比: {% if grand_total_daily_diff > 0 %}+{% endif %}{{ grand_total_daily_diff|floatformat:0|intcomma }}円
                         </span>
                         <span style="font-size: 12px;" class="{% if grand_total_daily_diff_status == 'plus' %}pnl-plus{% elif grand_total_daily_diff_status == 'minus' %}pnl-minus{% else %}pnl-zero{% endif %}">
                             ({% if grand_total_daily_diff_pct > 0 %}+{% endif %}{{ grand_total_daily_diff_pct|floatformat:2|intcomma }}%)
@@ -207,23 +208,43 @@
     {# ポジションリスト #}
     <div class="card">
         <h2>ポジションリスト</h2>
-        
-        {% if badge_options %}
+
         <div class="filter-bar">
-            <span style="font-size: 12px; color: #666;">口座抽出:</span>
-            <a href="?" class="filter-btn {% if not selected_badge %}active{% endif %}">すべて</a>
-            {% for b in badge_options %}
-                <a href="?badge={{ b|urlencode }}" class="filter-btn {% if selected_badge == b %}active{% endif %}">{{ b }}</a>
-            {% endfor %}
+            {% if badge_options %}
+                <span style="font-size: 12px; color: #666;">口座抽出:</span>
+                <a href="?" class="filter-btn {% if not selected_badge %}active{% endif %}">すべて</a>
+                {% for b in badge_options %}
+                    <a href="?badge={{ b|urlencode }}" class="filter-btn {% if selected_badge == b %}active{% endif %}">{{ b }}</a>
+                {% endfor %}
+            {% endif %}
+
+            <label for="kenriMonthFilter" style="font-size: 12px; color: #666; margin-left: 8px;">権利月:</label>
+            <select id="kenriMonthFilter" class="filter-select">
+                <option value="">すべて</option>
+                <option value="1">1月</option>
+                <option value="2">2月</option>
+                <option value="3">3月</option>
+                <option value="4">4月</option>
+                <option value="5">5月</option>
+                <option value="6">6月</option>
+                <option value="7">7月</option>
+                <option value="8">8月</option>
+                <option value="9">9月</option>
+                <option value="10">10月</option>
+                <option value="11">11月</option>
+                <option value="12">12月</option>
+                <option value="__empty__">未設定</option>
+            </select>
+            <span id="filteredCountText" style="font-size: 12px; color: #666;"></span>
+
             <a href="{% url 'position_list_csv' %}{% if selected_badge %}?badge={{ selected_badge|urlencode }}{% endif %}"
                 class="filter-btn" style="margin-left: auto; background: #198754; border-color: #198754; color: #fff;">
                 CSV出力
             </a>
         </div>
-        {% endif %}
 
         <div class="table-wrap">
-            <table>
+            <table id="positionTable">
                 <thead>
                     <tr>
                         <th class="sticky-col-1">コード</th>
@@ -245,6 +266,9 @@
                                 {{ row.name }}
                                 {% if row.account_badge %}
                                     <span class="acct-badge">{{ row.account_badge }}</span>
+                                {% endif %}
+                                {% if row.yuutai %}
+                                    <span class="acct-badge">優待</span>
                                 {% endif %}
                             </td>
                             <td class="num">
@@ -372,7 +396,7 @@
     let selectedStockCode = null;
 
     function selectRow(row, code) {
-        document.querySelectorAll('tbody tr').forEach(tr => tr.classList.remove('selected'));
+        document.querySelectorAll('#positionTable tbody tr').forEach(tr => tr.classList.remove('selected'));
         row.classList.add('selected');
         selectedStockCode = code;
 
@@ -408,6 +432,65 @@
             window.location.href = '/delete/' + selectedStockCode + '/';
         }
     });
+
+    (function initKenriMonthFilter() {
+        const selectEl = document.getElementById("kenriMonthFilter");
+        const countEl = document.getElementById("filteredCountText");
+        const tbody = document.querySelector("#positionTable tbody");
+        if (!selectEl || !tbody) return;
+
+        const rows = Array.from(tbody.querySelectorAll("tr")).filter(
+            (tr) => tr.querySelectorAll("td").length >= 7
+        );
+
+        function extractMonths(text) {
+            const normalized = String(text || "")
+                .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+                .trim();
+            if (!normalized || normalized === "-") return [];
+            const matches = normalized.match(/\d{1,2}/g) || [];
+            return matches
+                .map((m) => String(Number(m)))
+                .filter((m) => Number(m) >= 1 && Number(m) <= 12);
+        }
+
+        function applyMonthFilter() {
+            const target = selectEl.value;
+            let visibleCount = 0;
+
+            rows.forEach((tr) => {
+                const kenriCell = tr.children[6];
+                const months = extractMonths(kenriCell ? kenriCell.textContent : "");
+
+                let matched = false;
+                if (!target) {
+                    matched = true;
+                } else if (target === "__empty__") {
+                    matched = months.length === 0;
+                } else {
+                    matched = months.includes(target);
+                }
+
+                tr.style.display = matched ? "" : "none";
+                if (matched) visibleCount += 1;
+
+                if (!matched && tr.classList.contains("selected")) {
+                    tr.classList.remove("selected");
+                    const rowCode = tr.children[0]?.textContent?.trim();
+                    if (selectedStockCode === rowCode) {
+                        selectedStockCode = null;
+                        document.getElementById("actionBar")?.classList.remove("active");
+                    }
+                }
+            });
+
+            if (countEl) {
+                countEl.textContent = target ? `表示: ${visibleCount}件` : "";
+            }
+        }
+
+        selectEl.addEventListener("change", applyMonthFilter);
+    })();
 </script>
 </body>
 </html>
